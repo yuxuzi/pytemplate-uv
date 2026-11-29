@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+## [3.7.2] — 2026-11-29
+
+3.7.2 fixes a security issue in `skill install --force`.
+
 ### Fixed
 
 - `pytemplate skill install --force` refuses a `SKILL.md`, or a skill directory, that is a
