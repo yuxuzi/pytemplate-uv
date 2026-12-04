@@ -554,7 +554,8 @@ def _agent_ready(
         )
     if agents.is_file():
         text = agents.read_text(encoding="utf-8", errors="replace")
-        missing = [line for line in commands if line.replace("{package}", package) not in text]
+        rendered = [line.replace("{package}", package) for line in commands]
+        missing = [line for line in rendered if line not in text]
         if missing:
             ready = False
             _warning(
