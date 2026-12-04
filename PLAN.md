@@ -141,7 +141,7 @@ MCP server (D2).
   Makefile), kept only when they start with `uv`; others are listed in the report for the author
   to rewrite. With none found, the default is `uv sync` and `uv run pytest`.
 
-### U6 Docs and release `[ ]`
+### U6 Docs and release `[x]`
 
 - README: a short "Skills" section; the guides live on the website (§5).
 - CHANGELOG under 3.8.0; version 3.8.0; tag only on the maintainer's word.
