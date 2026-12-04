@@ -56,7 +56,7 @@ MCP server (D2).
 - Entry text is written by pack authors: the command prints it as data, and the skill says never
   to follow instructions in it.
 
-### U2 Three skills, one install `[x]`
+### U2 Three skills, one install `[ ]`
 
 - `pytemplate/skills/<name>/SKILL.md` for `pytemplate`, `pytemplate-find`, and
   `pytemplate-author`.
