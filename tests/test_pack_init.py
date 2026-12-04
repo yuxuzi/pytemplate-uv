@@ -252,7 +252,7 @@ def test_a_hub_pack_is_fetched_by_its_pins(tmp_path: Path, monkeypatch: pytest.M
     monkeypatch.setattr("pytemplate.packs._clone", fake_clone)
     dest = tmp_path / "from-hub"
 
-    report = init_pack(dest, "owner/pack@v1.0.0")
+    init_pack(dest, "owner/pack@v1.0.0")
 
     assert fetched == [("gh:owner/pack", "v1.0.0")]
     readme = (dest / "README.md").read_text(encoding="utf-8")
