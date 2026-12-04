@@ -31,7 +31,7 @@ MCP server (D2).
 
 ## 3. Changes
 
-### U1 `pytemplate search` `[ ]`
+### U1 `pytemplate search` `[x]`
 
 - `pytemplate search [WORDS]... [--category ID] [--limit N] [--index SOURCE] [--json]`.
 - Default source: the hub website's `index.json` (format 1). `--index` takes another `index.json`

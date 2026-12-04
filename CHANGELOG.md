@@ -23,6 +23,21 @@ All notable changes to this project are documented here. The format follows
   do not fail a pack.
 - `pytemplate.api.check_pack` returns the same `PackReport`, with `PackProblem` and
   `ProfileReport`, so pytemplate-hub can use one implementation.
+- `pytemplate search [WORDS]` finds packs listed on pytemplate-hub. It ranks by where each word
+  matches, takes `--category` (checked against the categories), `--limit`, `--index` (an
+  `index.json` URL or file, or a hub checkout's `index/` directory), and `--json`. The default
+  source is the hub website, or `PYTEMPLATE_HUB_SEARCH_URL`. Yanked versions are skipped, and each
+  result carries its check date, age, and `-h owner/pack@tag`. An index with format other than 1 is
+  refused, and an unreachable website names the `git clone` fallback.
+- The `pytemplate-find` skill searches the hub, shows the candidates with their trust and check
+  dates, and hands off to the `pytemplate` skill.
+
+### Changed
+
+- `pytemplate skill install` writes both skills (`pytemplate` and `pytemplate-find`); `--skill NAME`
+  installs one. Every target is checked before anything is written.
+- `pytemplate skill show [NAME]` prints a skill; the default is `pytemplate`.
+- The `pytemplate` skill's step 3 hands off to `pytemplate-find` and no longer fetches `index.json`.
 
 ## [3.7.2] — 2026-11-29
 
