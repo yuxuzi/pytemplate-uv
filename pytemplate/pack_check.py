@@ -690,10 +690,41 @@ def _run_lifecycle(
     return passed
 
 
+def _variant(profile: Profile, by_id: Mapping[str, Component], identifier: str) -> tuple[str, ...]:
+    """Return the optional components to render with ``identifier``: it and what it needs.
+
+    A component that requires another is rendered with that component, and one that needs one of
+    several is rendered with the first of them the profile accepts, so every optional component
+    renders on its own terms. Components the profile includes by default need no entry.
+    """
+    chosen = [identifier]
+    pending = [identifier]
+    while pending:
+        component = by_id.get(pending.pop())
+        if component is None:
+            continue
+        needed = list(component.requires)
+        if component.requires_any and not any(
+            item in chosen or item in profile.default_components for item in component.requires_any
+        ):
+            alternatives = [
+                item
+                for item in sorted(component.requires_any)
+                if item in by_id and profile.identifier in by_id[item].compatible_profiles
+            ]
+            needed += alternatives[:1]
+        for item in needed:
+            if item not in chosen and item not in profile.default_components:
+                chosen.append(item)
+                pending.append(item)
+    return tuple(chosen)
+
+
 def _render_profile(
     root: Path,
     profile: Profile,
     dependencies: tuple[str, ...],
+    known_components: Sequence[Component],
     *,
     lifecycle: bool,
     forbid: Sequence[str],
@@ -703,11 +734,16 @@ def _render_profile(
 ) -> ProfileReport:
     """Render a profile with its defaults and with each optional component, and check each one.
 
-    The lifecycle commands of every rendering run when ``lifecycle`` is set. The profile passes
+    Each optional component renders with the components it needs (see ``_variant``). The
+    lifecycle commands of every rendering run when ``lifecycle`` is set. The profile passes
     lifecycle only when every rendering rendered and every command succeeded.
     """
     package = CHECK_PROJECT.replace("-", "_")
-    variants: list[tuple[str, ...]] = [(), *((item,) for item in profile.optional_components)]
+    by_id = {component.identifier: component for component in known_components}
+    variants: list[tuple[str, ...]] = [
+        (),
+        *(_variant(profile, by_id, item) for item in profile.optional_components),
+    ]
     outcomes: list[bool] = []
     agent_ready = False
     for index, components in enumerate(variants):
@@ -859,6 +895,7 @@ def check_pack(
                         pack_root,
                         profile,
                         dependencies[profile.identifier],
+                        components,
                         lifecycle=lifecycle,
                         forbid=forbid,
                         runner=runner,

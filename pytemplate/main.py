@@ -46,6 +46,7 @@ from pytemplate.errors import RenderError, RequestError
 from pytemplate.hub import HubPin, pin_for
 from pytemplate.outdated import pypi_latest_version
 from pytemplate.pack_check import PackReport, check_pack
+from pytemplate.pack_init import init_pack
 from pytemplate.packs import PACK_CATEGORIES, open_catalog
 from pytemplate.picker import choose_components, choose_profile
 from pytemplate.post_create import run_post_steps
@@ -883,6 +884,40 @@ def _pack_report_lines(report: PackReport) -> list[str]:
     else:
         lines.append(f"Failed with {len(report.errors)} error(s).")
     return lines
+
+
+@pack_app.command("init")
+def pack_init_command(
+    directory: Annotated[
+        Path, typer.Argument(help="New pack folder: it must not exist, or be empty")
+    ],
+    source: Annotated[
+        str | None,
+        typer.Option(
+            "--from",
+            help="bundled:PROFILE, OWNER/PACK[@TAG] (pytemplate-hub), a pack directory, or a git "
+            "URL. Without it: a minimal pack, with no LICENSE for you to choose.",
+        ),
+    ] = None,
+    as_json: JsonOption = False,
+) -> None:
+    """Start a template pack from nothing, a bundled profile, or another pack.
+
+    Runs no code from the source. A copy of another pack keeps its LICENSE, and its README
+    records where it came from.
+    """
+    try:
+        report = init_pack(directory, source)
+    except RequestError as error:
+        _fail(error, as_json)
+    if as_json:
+        _echo_json({"ok": True, **asdict(report)})
+        return
+    typer.echo(f"Created pack {report.pack_id} at {report.path} ({report.origin}).")
+    typer.echo(f"Files: {len(report.files)}")
+    if source is None:
+        typer.echo("No LICENSE was written: choose one before you publish the pack.")
+    typer.echo(f"Check it with: uvx pytemplate-uv@latest pack check {report.path}")
 
 
 @pack_app.command("check")
