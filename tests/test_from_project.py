@@ -663,6 +663,49 @@ def test_only_ci_workflows_are_read_and_outside_paths_are_skipped(tmp_path: Path
     assert any("nightly.yml" in item and "not a CI workflow" in item for item in report.warnings)
 
 
+def test_conditional_deploy_and_tag_commands_in_ci_workflows_are_not_kept(
+    tmp_path: Path,
+) -> None:
+    project = _repo(
+        tmp_path / "cond-app",
+        {
+            "pyproject.toml": '[project]\nname = "cond-app"\nversion = "1"\n',
+            ".github/workflows/ci.yml": (
+                "on:\n  push:\n  schedule:\n    - cron: '0 0 * * *'\njobs:\n"
+                "  test:\n    steps:\n"
+                "      - run: |\n"
+                "          uv run ruff check .\n"
+                '          if [ -n "$FULL" ]; then\n'
+                "            uv run full-check\n"
+                "          fi\n"
+                "          uv run tool --index=../head/index\n"
+                "      - if: github.event_name == 'schedule'\n"
+                "        run: uv run slow-check --network\n"
+                "  nightly:\n    if: github.event_name == 'schedule'\n    steps:\n"
+                "      - run: uv run nightly-check\n"
+                "  deploy:\n    environment: production\n    steps:\n"
+                "      - run: uv run python scripts/deploy.py\n"
+            ),
+            ".github/workflows/release.yml": (
+                "on:\n  push:\n    tags: ['v*']\njobs:\n  release:\n    steps:\n"
+                "      - run: uv run python scripts/release.py\n"
+            ),
+        },
+    )
+
+    report = from_project(project, tmp_path / "cond-pack", "cond-app")
+
+    assert report.lifecycle_commands == ("uv run ruff check .",)
+    skipped = {item.command: item.reason for item in report.skipped_commands}
+    assert "shell condition" in skipped["uv run full-check"]
+    assert "outside the project" in skipped["uv run tool --index=../head/index"]
+    assert "step runs only when" in skipped["uv run slow-check --network"]
+    assert "job runs only when" in skipped["uv run nightly-check"]
+    assert "environment" in skipped["uv run python scripts/deploy.py"]
+    assert "uv run python scripts/release.py" not in skipped
+    assert any("release.yml" in item and "not a CI workflow" in item for item in report.warnings)
+
+
 def test_a_file_name_with_template_syntax_is_escaped_and_renders_unchanged(
     tmp_path: Path,
 ) -> None:

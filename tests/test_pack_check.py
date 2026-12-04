@@ -338,6 +338,25 @@ def test_requires_any_renders_with_an_alternative_that_is_not_planned(pack: Path
     assert not any("alpha" in m for m in modules)
 
 
+def test_a_component_that_requires_a_planned_one_is_warned_about_and_not_rendered(
+    pack: Path,
+) -> None:
+    _add_component(pack, "later", status="planned")
+    _add_component(pack, "early", 'requires = ["later"]\n')
+    _set_lifecycle(pack, 'lifecycle_commands = ["uv sync"]')
+    fake = FakeRunner()
+
+    report = check_pack(pack, lifecycle=True, runner=fake)
+
+    assert report.ok, report.problems
+    assert any(
+        problem.severity == "warning" and "'early' requires 'later'" in problem.message
+        for problem in report.problems
+    )
+    # Defaults and `extra` only.
+    assert len(fake.calls) == 2
+
+
 def test_lifecycle_runs_with_only_path_and_an_empty_home(
     pack: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

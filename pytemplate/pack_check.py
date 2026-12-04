@@ -778,15 +778,23 @@ def _render_profile(
     """
     package = CHECK_PROJECT.replace("-", "_")
     by_id = {component.identifier: component for component in known_components}
-    variants: list[tuple[str, ...]] = [
-        (),
+    variants: list[tuple[str, ...]] = [()]
+    for item in profile.optional_components:
         # A planned component cannot be selected yet, so it has no render to check.
-        *(
-            _variant(profile, by_id, item)
-            for item in profile.optional_components
-            if item not in by_id or by_id[item].status != "planned"
-        ),
-    ]
+        if item in by_id and by_id[item].status == "planned":
+            continue
+        variant = _variant(profile, by_id, item)
+        planned = [name for name in variant if name in by_id and by_id[name].status == "planned"]
+        if planned:
+            _warning(
+                problems,
+                "component",
+                f"Component '{item}' requires '{planned[0]}', which is planned, so '{item}' cannot "
+                "be selected yet; mark it planned too, or drop the requirement.",
+                profile=profile.identifier,
+            )
+            continue
+        variants.append(variant)
     outcomes: list[bool] = []
     agent_ready = False
     for index, components in enumerate(variants):

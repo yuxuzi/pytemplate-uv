@@ -76,6 +76,8 @@ _SERVICE_PACKAGES = frozenset({"fastapi", "flask", "django", "starlette", "lites
 _SHELL_KEYWORDS = frozenset(
     {"if", "then", "else", "elif", "fi", "for", "while", "do", "done", "case", "esac"}
 )
+_SHELL_OPENERS = frozenset({"if", "for", "while", "until", "case"})
+_SHELL_CLOSERS = frozenset({"fi", "done", "esac"})
 _LIFECYCLE_WORKFLOW = re.compile(r"^\.github/workflows/[^/]+\.ya?ml$")
 _MAKEFILES = frozenset({"Makefile", "makefile", "GNUmakefile"})
 # uv subcommands that publish or change the installed uv: a pack check must never run them.
@@ -478,28 +480,77 @@ def _pyproject_commands(data: dict[str, Any] | None) -> list[str]:
     return found
 
 
-def _workflow_commands(text: str) -> list[str] | None:
-    """Return each command of a CI workflow's ``run:`` steps, or None for another workflow.
+def _workflow_commands(text: str) -> tuple[list[str], list[tuple[str, str]]] | None:
+    """Return a CI workflow's ``run:`` commands and the ones left out with reasons, or None.
 
-    A CI workflow runs on ``push`` or ``pull_request``; a scheduled, manual, or release workflow
-    deploys or publishes rather than checks. Lines continued with a backslash are joined.
+    A CI workflow runs on ``push`` (other than a push of tags only) or ``pull_request``; a
+    scheduled, manual, or release workflow deploys or publishes rather than checks, and gives None.
+    Within a CI workflow, a job with an ``environment`` deploys, and a job or step with an ``if``
+    runs only sometimes, so their commands are left out, as are commands inside a shell ``if`` or
+    loop. Lines continued with a backslash are joined.
     """
     data = yaml.safe_load(text)
     if not isinstance(data, dict):
-        return []
+        return [], []
     # YAML 1.1 reads the bare key `on` as the boolean True.
     triggers = data.get("on", data.get(True))
     names = [triggers] if isinstance(triggers, str) else list(triggers or [])
+    push = triggers.get("push") if isinstance(triggers, dict) else None
+    if isinstance(push, dict) and "tags" in push and "branches" not in push:
+        names.remove("push")
     if not {"push", "pull_request"} & set(names):
         return None
     found: list[str] = []
+    left_out: list[tuple[str, str]] = []
     jobs = data.get("jobs")
     for job in jobs.values() if isinstance(jobs, dict) else []:
-        steps = job.get("steps") if isinstance(job, dict) else None
+        if not isinstance(job, dict):
+            continue
+        job_reason = (
+            "its CI job deploys to an environment"
+            if "environment" in job
+            else "its CI job runs only when a condition holds"
+            if "if" in job
+            else None
+        )
+        steps = job.get("steps")
         for step in steps if isinstance(steps, list) else []:
-            if isinstance(step, dict) and isinstance(step.get("run"), str):
-                found.extend(_joined_lines(str(step["run"])))
-    return found
+            if not (isinstance(step, dict) and isinstance(step.get("run"), str)):
+                continue
+            reason = job_reason or (
+                "its CI step runs only when a condition holds" if "if" in step else None
+            )
+            for line, conditional in _script_commands(str(step["run"])):
+                if reason or conditional:
+                    left_out.append(
+                        (line, reason or "it runs only under a shell condition or loop")
+                    )
+                else:
+                    found.append(line)
+    return found, left_out
+
+
+def _script_commands(script: str) -> list[tuple[str, bool]]:
+    """Return a shell script's commands, each with whether it is inside an ``if``, loop, or case.
+
+    Blank lines, comments, and the shell's own control words are left out.
+    """
+    commands: list[tuple[str, bool]] = []
+    depth = 0
+    for line in _joined_lines(script):
+        words = line.replace(";", " ; ").split()
+        if not words or words[0].startswith("#"):
+            continue
+        inside = depth > 0
+        depth = max(
+            0,
+            depth
+            + sum(word in _SHELL_OPENERS for word in words)
+            - sum(word in _SHELL_CLOSERS for word in words),
+        )
+        if words[0] not in _SHELL_KEYWORDS:
+            commands.append((line, inside))
+    return commands
 
 
 def _joined_lines(script: str) -> list[str]:
@@ -570,6 +621,7 @@ def _lifecycle(
 ) -> tuple[list[str], list[SkippedCommand]]:
     """Return the project's own ``uv`` checks, and the commands that were not kept, with reasons."""
     candidates: list[tuple[str, str]] = []
+    conditional: list[SkippedCommand] = []
     pyproject_data = _read_toml(source) if "pyproject.toml" in tracked else None
     if "pyproject.toml" in tracked and pyproject_data is None:
         warnings.append("pyproject.toml could not be read for lifecycle commands.")
@@ -580,24 +632,30 @@ def _lifecycle(
             continue
         try:
             text = (source / relative).read_text(encoding="utf-8")
-            lines = (
+            workflow = (
                 _workflow_commands(text)
                 if relative.endswith((".yml", ".yaml"))
-                else (_makefile_commands(text))
+                else (_makefile_commands(text), [])
             )
         except (OSError, UnicodeDecodeError, ValueError, yaml.YAMLError) as error:
             warnings.append(f"{relative} could not be read for lifecycle commands ({error}).")
             continue
-        if lines is None:
+        if workflow is None:
             warnings.append(
                 f"{relative} does not run on push or pull_request, so it is not a CI workflow and "
                 "its commands are not read."
             )
             continue
+        lines, left_out = workflow
         candidates += [(relative, line) for line in lines]
+        conditional += [
+            SkippedCommand(source=relative, command=line, reason=reason)
+            for line, reason in left_out
+            if line.split()[0] == "uv"
+        ]
 
     kept: list[str] = []
-    skipped: list[SkippedCommand] = []
+    skipped = conditional
     for origin, raw in candidates:
         command = raw.strip()
         if not command or command.startswith("#") or command.split()[0] in _SHELL_KEYWORDS:
@@ -627,7 +685,12 @@ def _skip_reason(command: str, names: _Names) -> str | None:
         marker in command for marker in ("$(", "`")
     ):
         return "it needs a shell, which the checks do not start"
-    if any(token == ".." or token.startswith("../") or "/../" in token for token in tokens):
+    # A path can also be an option's value, as in `--index=../head`.
+    if any(
+        part == ".." or part.startswith("../") or "/../" in part
+        for token in tokens
+        for part in token.split("=")
+    ):
         return "it reaches outside the project, which a generated project does not have"
     if names.name_pattern.search(command):
         return "it mentions the old project name; rewrite it for the new name"
