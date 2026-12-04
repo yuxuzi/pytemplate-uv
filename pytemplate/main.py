@@ -43,7 +43,11 @@ from pytemplate.cli_options import (
 )
 from pytemplate.configuration import ConfigurationError, load_render_request
 from pytemplate.errors import RenderError, RequestError
+from pytemplate.from_project import from_project, report_lines
 from pytemplate.hub import HubPin, pin_for
+from pytemplate.outdated import pypi_latest_version
+from pytemplate.pack_check import PackReport, check_pack
+from pytemplate.pack_init import init_pack
 from pytemplate.packs import PACK_CATEGORIES, open_catalog
 from pytemplate.picker import choose_components, choose_profile
 from pytemplate.post_create import run_post_steps
@@ -78,6 +82,8 @@ console = Console()
 err_console = Console(stderr=True, soft_wrap=True)
 skill_app = typer.Typer(help="Install or print the AI agent skill for creating projects.")
 app.add_typer(skill_app, name="skill")
+pack_app = typer.Typer(help="Check a template pack before publishing it.")
+app.add_typer(pack_app, name="pack")
 
 # Exit codes are part of the CLI contract: 1 for an invalid request (nothing was written),
 # 2 for a valid request that failed while rendering or writing.
@@ -853,6 +859,159 @@ def skill_install(
         raise typer.Exit(code=EXIT_INVALID) from error
     for target in targets:
         console.print(f"[green]Installed[/] skill at {target}")
+
+
+def _pack_report_lines(report: PackReport) -> list[str]:
+    """Return the text report: the pack, each profile, then every problem grouped by severity."""
+    lines = [
+        f"Pack {report.pack_id} {report.pack_version} ({report.name}): "
+        f"{len(report.profiles)} profile(s)"
+    ]
+    for profile in report.profiles:
+        lines.append(
+            f"  {profile.id}: lifecycle {profile.lifecycle}, "
+            f"agent-ready {'yes' if profile.agent_ready else 'no'}"
+        )
+    for severity in ("error", "warning"):
+        problems = [problem for problem in report.problems if problem.severity == severity]
+        if not problems:
+            continue
+        lines.append(f"{severity.capitalize()}s ({len(problems)}):")
+        for problem in problems:
+            where = " ".join(part for part in (problem.profile, problem.path) if part is not None)
+            lines.append(f"  [{problem.code}] {where + ': ' if where else ''}{problem.message}")
+    if report.ok:
+        lines.append(f"Passed with {len(report.warnings)} warning(s).")
+    else:
+        lines.append(f"Failed with {len(report.errors)} error(s).")
+    return lines
+
+
+@pack_app.command("init")
+def pack_init_command(
+    directory: Annotated[
+        Path, typer.Argument(help="New pack folder: it must not exist, or be empty")
+    ],
+    source: Annotated[
+        str | None,
+        typer.Option(
+            "--from",
+            help="bundled:PROFILE, OWNER/PACK[@TAG] (pytemplate-hub), a pack directory, or a git "
+            "URL. Without it: a minimal pack, with no LICENSE for you to choose.",
+        ),
+    ] = None,
+    as_json: JsonOption = False,
+) -> None:
+    """Start a template pack from nothing, a bundled profile, or another pack.
+
+    Runs no code from the source. A copy of another pack keeps its LICENSE, and its README
+    records where it came from.
+    """
+    try:
+        report = init_pack(directory, source)
+    except RequestError as error:
+        _fail(error, as_json)
+    if as_json:
+        _echo_json({"ok": True, **asdict(report)})
+        return
+    typer.echo(f"Created pack {report.pack_id} at {report.path} ({report.origin}).")
+    typer.echo(f"Files: {len(report.files)}")
+    if source is None:
+        typer.echo("No LICENSE was written: choose one before you publish the pack.")
+    typer.echo(f"Check it with: uvx pytemplate-uv@latest pack check {report.path}")
+
+
+@pack_app.command("from-project")
+def pack_from_project_command(
+    source: Annotated[
+        Path, typer.Argument(help="Git repository of the project to copy; nothing in it is run")
+    ],
+    destination: Annotated[
+        Path, typer.Argument(help="New pack folder: it must not exist, or be empty")
+    ],
+    project_name: Annotated[
+        str,
+        typer.Option(
+            "--project-name",
+            help="The project's current name. It is replaced by {{ project_name }} wherever it "
+            "appears as a whole word.",
+        ),
+    ],
+    package_name: Annotated[
+        str | None,
+        typer.Option(
+            "--package-name",
+            help="The package folder and its imports, replaced by {{ package_name }}. Default: "
+            "the project name with underscores.",
+        ),
+    ] = None,
+    as_json: JsonOption = False,
+) -> None:
+    """Make a one-profile template pack from a git project (its tracked files only).
+
+    Copies what is safe to publish, renames the package folder, and replaces the project's name.
+    The report goes to stdout and is not written into the pack. Warnings do not stop the copy, but
+    secret-looking text does need the user's decision before the pack is published.
+    """
+    try:
+        report = from_project(source, destination, project_name, package_name=package_name)
+    except RequestError as error:
+        _fail(error, as_json)
+    if as_json:
+        _echo_json({"ok": True, **report.to_dict()})
+    else:
+        typer.echo("\n".join(report_lines(report)))
+
+
+@pack_app.command("check")
+def pack_check_command(
+    directory: Annotated[Path, typer.Argument(help="Template pack directory to check")],
+    lifecycle: Annotated[
+        bool,
+        typer.Option(
+            "--lifecycle",
+            help="Also render each profile and RUN its lifecycle commands (uv ...). This runs "
+            "the pack's code, so use it only on a pack you trust.",
+        ),
+    ] = False,
+    forbid: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--forbid",
+            help="Fail if TEXT appears in any rendered path or file, such as an old project "
+            "name. Repeat for more than one text.",
+        ),
+    ] = None,
+    outdated: Annotated[
+        bool,
+        typer.Option(
+            "--outdated",
+            help="Also read PyPI and warn when a dependency's lower bound is a major version or "
+            "more behind the newest release. Opt-in, because it reads the network.",
+        ),
+    ] = False,
+    as_json: JsonOption = False,
+) -> None:
+    """Check a template pack and report every problem (exit 0 when there are no errors).
+
+    Renders each profile with its default answers and each optional component once, under a
+    scratch name, with Copier's unsafe mode off. Warnings do not fail the check.
+    """
+    try:
+        report = check_pack(
+            directory,
+            lifecycle=lifecycle,
+            forbid=tuple(forbid or ()),
+            latest_version=pypi_latest_version if outdated else None,
+        )
+    except RequestError as error:
+        _fail(error, as_json)
+    if as_json:
+        _echo_json({**asdict(report), "ok": report.ok})
+    else:
+        typer.echo("\n".join(_pack_report_lines(report)))
+    if not report.ok:
+        raise typer.Exit(code=EXIT_INVALID)
 
 
 if __name__ == "__main__":

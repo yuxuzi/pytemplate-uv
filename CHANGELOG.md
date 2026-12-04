@@ -8,6 +8,21 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `pytemplate pack check DIR [--lifecycle] [--forbid TEXT]... [--json]` checks a template pack and
+  reports every problem, not only the first: manifests, profiles, components, categories and
+  keywords, Copier settings that run code, symbolic links and submodules, lifecycle commands that
+  do not start with `uv`, and a missing license file (a warning). It renders each profile with its
+  default answers and each optional component once, with Copier's unsafe mode off. Exit 0 when
+  there are no errors (warnings are allowed), 1 otherwise.
+- `--lifecycle` also renders each profile and runs its lifecycle commands with only `PATH` and an
+  empty home directory. It runs the pack's code, so it is opt-in.
+- `--forbid TEXT` fails when the text appears in any rendered path or file, such as an old project
+  name after a conversion.
+- Agent-ready warnings for a rendered profile with no `AGENTS.md`, no `CLAUDE.md` that references
+  `AGENTS.md`, or an `AGENTS.md` that does not list the profile's lifecycle commands. They warn and
+  do not fail a pack.
+- `pytemplate.api.check_pack` returns the same `PackReport`, with `PackProblem` and
+  `ProfileReport`, so pytemplate-hub can use one implementation.
 - `pytemplate search [WORDS]` finds packs listed on pytemplate-hub. It ranks by where each word
   matches, takes `--category` (checked against the categories), `--limit`, `--index` (an
   `index.json` URL or file, or a hub checkout's `index/` directory), and `--json`. The default
@@ -16,11 +31,48 @@ All notable changes to this project are documented here. The format follows
   refused, and an unreachable website names the `git clone` fallback.
 - The `pytemplate-find` skill searches the hub, shows the candidates with their trust and check
   dates, and hands off to the `pytemplate` skill.
+- `pytemplate pack init DIR [--from SOURCE] [--json]` starts a template pack. Without `--from` it
+  writes a minimal pack (one profile, a small package, a test, and agent guidance) with no LICENSE,
+  since the author chooses one. `--from bundled:PROFILE` writes that profile, its shared questions,
+  and its components as a standalone pack under pytemplate-uv's MIT license. `--from OWNER/PACK@TAG`
+  fetches a pack listed on pytemplate-hub by its pins; a local folder or a git URL makes an editable
+  copy. A copy keeps its LICENSE, resets `id`, `name`, and `version` (0.1.0), and its README says
+  "Adapted from" the source. A folder that exists and is not empty is refused.
+- `pytemplate pack from-project SRC DEST --project-name NAME [--package-name PKG] [--json]` turns a
+  git project into a one-profile pack. It copies only tracked files, never runs anything from the
+  project, and leaves out `.env*` (except `.env.example`), `*.pem`, `*.key`, SSH private keys (`id_rsa`, `id_ed25519`, ...), `uv.lock`, and
+  build or cache output. It renames the package folder, replaces the project name and package name
+  as whole words, makes a file `.jinja` only when its text changed, and escapes template syntax
+  the project already had. Notebook outputs are cleared. Text that looks like a secret is reported by
+  file and kind, and the skill stops for the user. The report goes to stdout, never into the pack.
+  Its lifecycle commands come from `pyproject.toml`, the CI workflows, and the Makefile, and only
+  commands that start with `uv` are kept. A project that does not declare pytest gets
+  `uv run --with pytest pytest`, so its tests run in the hub's clean environment. A name left inside
+  a longer word (`quant-toolbox-plan`, `pkg_name_cache`) is warned about.
+- `pack check --forbid` skips `.copier-answers.yml` and `.pytemplate.toml`, which record the pack's
+  own path, so a pack folder may carry the original project's name.
+- `pytemplate pack check DIR --outdated` also reads PyPI and warns when a declared dependency's lower
+  bound is a major version or more behind the newest release. It is off by default, so the check stays
+  offline; a failed lookup is a warning. `pytemplate.api.check_pack` takes the same option as
+  `latest_version`.
+- The `pytemplate-author` skill makes a pack from an existing project (with `pack from-project`),
+  from another template (`pack init --from`, or a Copier or cookiecutter template adapted by hand),
+  or from scratch (`pack init`). It checks the pack with the old name forbidden, renders it under a
+  new name, and publishes only on the user's word. Its safety model is stated once, and it stops for
+  the user at any secret warning.
+- `pytemplate.api` exports `init_pack`, `InitReport`, `from_project`, `FromProjectReport`,
+  `CopiedFile`, `LeftOut`, `SecretFinding`, `SkippedCommand`, `report_lines`, and
+  `pypi_latest_version`.
 
 ### Changed
 
-- `pytemplate skill install` writes both skills (`pytemplate` and `pytemplate-find`); `--skill NAME`
-  installs one. Every target is checked before anything is written.
+- `pytemplate skill install` writes all three skills (`pytemplate`, `pytemplate-find`, and
+  `pytemplate-author`); `--skill NAME` installs one. Every target is checked before anything is
+  written.
+- `pack check` renders each optional component together with the components it requires (and the
+  first compatible alternative of a `requires_any`). A profile whose component needs one of several
+  components, such as the bundled FastAPI profile's `auth`, therefore passes the check; before, the
+  component alone was refused.
 - `pytemplate skill show [NAME]` prints a skill; the default is `pytemplate`.
 - The `pytemplate` skill's step 3 hands off to `pytemplate-find` and no longer fetches `index.json`.
 

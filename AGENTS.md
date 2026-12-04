@@ -38,7 +38,7 @@ template change, also run the smoke tests. Report the real results.
 ## Layout
 
 - `pytemplate/main.py`: Typer commands (`create`, `plan`, `validate`, `create-from-config`,
-  `status`, `list-*`/`describe-*`, `schema`, `skill show|install`), with `--json` and exit codes
+  `status`, `search`, `list-*`/`describe-*`, `schema`, `skill show|install`, `pack check|init|from-project`), with `--json` and exit codes
   0, 1 (invalid request), and 2 (render failure). Presentation only; errors and warnings go to
   stderr. `create` takes `-y/--yes` (`--no-input` is a hidden, deprecated alias until 4.0).
 - `pytemplate/cli_options.py`: the request options shared by `create`, `validate`, and `plan`,
@@ -60,8 +60,14 @@ template change, also run the smoke tests. Report the real results.
 - `pytemplate/schema.py`: published JSON Schemas; `tests/test_schema.py` keeps them in step.
 - `pytemplate/errors.py`: `RenderError`, `RequestError`, and `PackError`.
 - `pytemplate/configuration.py`: TOML render requests.
-- `pytemplate/agent_skill.py` and `pytemplate/skills/pytemplate/SKILL.md`: the bundled AI skill,
-  installed into `.claude/skills` or `.agents/skills`.
+- `pytemplate/agent_skill.py` and `pytemplate/skills/<name>/SKILL.md`: the bundled AI skills
+  (`pytemplate`, `pytemplate-find`, `pytemplate-author`), installed into `.claude/skills` or
+  `.agents/skills`.
+- `pytemplate/pack_check.py`: `check_pack`, the pack checks shared with pytemplate-hub;
+  `pytemplate/outdated.py` holds the opt-in PyPI floor check it can run.
+- `pytemplate/pack_init.py`: `pack init` (a minimal pack, a bundled profile as a pack, or an
+  editable copy of another pack); `pytemplate/from_project.py`: `pack from-project`, which turns a
+  git project into a one-profile pack and writes its report to stdout.
 - `pytemplate/templates/`:
   - `questions.yml`: shared settings and questions;
   - `copier.yml`: bundled entry point;
