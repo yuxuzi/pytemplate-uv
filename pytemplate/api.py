@@ -46,6 +46,7 @@ from pytemplate.rendering import RenderPlan, RenderRequest, RenderResult, plan, 
 from pytemplate.rendering import validate_request as validate
 from pytemplate.resolution import Resolution, resolve
 from pytemplate.schema import SCHEMAS
+from pytemplate.search import SearchError, SearchReport, SearchResult, search
 
 __all__ = [
     "PACK_CATEGORIES",
@@ -66,6 +67,9 @@ __all__ = [
     "RenderResult",
     "RequestError",
     "Resolution",
+    "SearchError",
+    "SearchReport",
+    "SearchResult",
     "Setting",
     "TemplateSource",
     "bundled_catalog",
@@ -76,5 +80,6 @@ __all__ = [
     "plan",
     "render",
     "resolve",
+    "search",
     "validate",
 ]
