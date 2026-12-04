@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from pytemplate.errors import PackError, RenderError
+from pytemplate.errors import PackError
 from pytemplate.packs import (
     _PACK_KEYS,
     _UNSAFE_SETTINGS,
@@ -665,7 +665,7 @@ def _render_profile(
                     components=components,
                 )
             )
-        except RenderError as error:
+        except Exception as error:  # Copier and Jinja raise many types; a broken pack is a finding.
             _error(
                 problems,
                 "render",
