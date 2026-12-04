@@ -43,6 +43,7 @@ from pytemplate.cli_options import (
 )
 from pytemplate.configuration import ConfigurationError, load_render_request
 from pytemplate.errors import RenderError, RequestError
+from pytemplate.from_project import from_project, report_lines
 from pytemplate.hub import HubPin, pin_for
 from pytemplate.outdated import pypi_latest_version
 from pytemplate.pack_check import PackReport, check_pack
@@ -918,6 +919,48 @@ def pack_init_command(
     if source is None:
         typer.echo("No LICENSE was written: choose one before you publish the pack.")
     typer.echo(f"Check it with: uvx pytemplate-uv@latest pack check {report.path}")
+
+
+@pack_app.command("from-project")
+def pack_from_project_command(
+    source: Annotated[
+        Path, typer.Argument(help="Git repository of the project to copy; nothing in it is run")
+    ],
+    destination: Annotated[
+        Path, typer.Argument(help="New pack folder: it must not exist, or be empty")
+    ],
+    project_name: Annotated[
+        str,
+        typer.Option(
+            "--project-name",
+            help="The project's current name. It is replaced by {{ project_name }} wherever it "
+            "appears as a whole word.",
+        ),
+    ],
+    package_name: Annotated[
+        str | None,
+        typer.Option(
+            "--package-name",
+            help="The package folder and its imports, replaced by {{ package_name }}. Default: "
+            "the project name with underscores.",
+        ),
+    ] = None,
+    as_json: JsonOption = False,
+) -> None:
+    """Make a one-profile template pack from a git project (its tracked files only).
+
+    Copies what is safe to publish, renames the package folder, and replaces the project's name.
+    The report goes to stdout and is not written into the pack. Warnings do not stop the copy, but
+    secret-looking text does need the user's decision before the pack is published.
+    """
+    try:
+        report = from_project(source, destination, project_name, package_name=package_name)
+    except RequestError as error:
+        _fail(error, as_json)
+    if as_json:
+        _echo_json({"ok": True, **report.to_dict()})
+    else:
+        typer.echo("\n".join(report_lines(report)))
 
 
 @pack_app.command("check")
