@@ -11,8 +11,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from cli_runner import make_runner
 
-from pytemplate import search
+from pytemplate import api, search
+from pytemplate.main import app
 from pytemplate.search import SearchError
 
 TODAY = dt.date(2026, 12, 4)
@@ -453,3 +455,76 @@ def test_explicit_index_overrides_the_environment(
     report = search.search(index=str(sources[0]), today=TODAY)
 
     assert report.source.kind == "file"
+
+
+runner = make_runner()
+
+
+def test_api_exports_the_same_search() -> None:
+    assert api.search is search.search
+    assert api.SearchError is SearchError
+    assert "search" in api.__all__
+
+
+def test_cli_json_prints_the_results_and_the_source(sources: tuple[Path, Path]) -> None:
+    result = runner.invoke(app, ["search", "pipeline", "--index", str(sources[0]), "--json"])
+
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.output)
+    assert payload["ok"] is True
+    assert payload["source"]["kind"] == "file"
+    assert payload["total"] == 1
+    (listed,) = payload["results"]
+    assert listed["id"] == "yuxuzi/data-pipeline"
+    assert listed["use"] == "-h yuxuzi/data-pipeline@v1.1.0"
+    assert listed["matched"] == ["pipeline"]
+
+
+def test_cli_text_is_a_table_and_the_listed_line(sources: tuple[Path, Path]) -> None:
+    result = runner.invoke(app, ["search", "--index", str(sources[1]), "--limit", "2"])
+
+    assert result.exit_code == 0, result.output
+    assert "Pack" in result.output
+    assert "Listed means the automated checks passed, not that the pack was reviewed" in (
+        result.output
+    )
+    assert "Showing 2 of 4." in result.output
+
+
+def test_cli_no_match_exits_zero(sources: tuple[Path, Path]) -> None:
+    result = runner.invoke(app, ["search", "zzzz", "--index", str(sources[0])])
+
+    assert result.exit_code == 0
+    assert "No listed pack matches" in result.output
+
+
+def test_cli_unknown_category_exits_one_with_a_suggestion(sources: tuple[Path, Path]) -> None:
+    result = runner.invoke(app, ["search", "--category", "quantum", "--index", str(sources[0])])
+
+    assert result.exit_code == 1
+    assert "Did you mean 'quant'?" in result.output
+
+
+def test_cli_json_error_has_the_error_shape(sources: tuple[Path, Path]) -> None:
+    result = runner.invoke(app, ["search", "--limit", "0", "--index", str(sources[0]), "--json"])
+
+    assert result.exit_code == 1
+    payload = json.loads(result.output)
+    assert payload["ok"] is False
+    assert payload["error"]["type"] == "SearchError"
+    assert "at least 1" in payload["error"]["message"]
+
+
+def test_cli_unreachable_website_exits_one_and_names_the_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unreachable(*args: object, **kwargs: object) -> None:
+        raise urllib.error.URLError(OSError("timed out"))
+
+    monkeypatch.setattr(urllib.request, "urlopen", unreachable)
+
+    result = runner.invoke(app, ["search", "pipeline"])
+
+    assert result.exit_code == 1
+    assert "git clone --depth 1 https://github.com/yuxuzi/pytemplate-hub" in result.output
+    assert "--index pytemplate-hub/index" in result.output

@@ -42,7 +42,7 @@ from pytemplate.cli_options import (
 from pytemplate.configuration import ConfigurationError, load_render_request
 from pytemplate.errors import RenderError, RequestError
 from pytemplate.hub import HubPin, pin_for
-from pytemplate.packs import open_catalog
+from pytemplate.packs import PACK_CATEGORIES, open_catalog
 from pytemplate.picker import choose_components, choose_profile
 from pytemplate.post_create import run_post_steps
 from pytemplate.profiles import (
@@ -63,6 +63,7 @@ from pytemplate.rendering import (
 )
 from pytemplate.resolution import Resolution
 from pytemplate.schema import SCHEMAS
+from pytemplate.search import DEFAULT_LIMIT, SearchError, search
 from pytemplate.status import project_status
 from pytemplate.suggestions import did_you_mean
 
@@ -724,6 +725,77 @@ def schema_command(
         )
         raise typer.Exit(code=EXIT_INVALID)
     _echo_json(SCHEMAS[name])
+
+
+@app.command("search")
+def search_command(
+    words: Annotated[
+        list[str] | None,
+        typer.Argument(help="Words to match against pack ids, names, keywords, and profiles."),
+    ] = None,
+    category: Annotated[
+        str | None,
+        typer.Option(
+            "--category", help=f"Only packs in one category: {', '.join(PACK_CATEGORIES)}"
+        ),
+    ] = None,
+    limit: Annotated[int, typer.Option("--limit", help="Most results to show")] = DEFAULT_LIMIT,
+    index: Annotated[
+        str | None,
+        typer.Option(
+            "--index",
+            help="An index.json URL or file, or a directory of hub entries (index/ in a clone of "
+            "pytemplate-hub). Default: PYTEMPLATE_HUB_SEARCH_URL, then the hub website.",
+        ),
+    ] = None,
+    as_json: JsonOption = False,
+) -> None:
+    """Search the packs listed on pytemplate-hub.
+
+    A listed pack passed its automated checks; it is not necessarily reviewed or safe.
+    """
+    try:
+        report = search(words or [], index=index, category=category, limit=limit)
+    except SearchError as error:
+        _fail(error, as_json)
+    if as_json:
+        _echo_json({"ok": True, **report.to_dict()})
+        return
+    if not report.results:
+        console.print("No listed pack matches these words.")
+        return
+    table = Table()
+    for column in ("Pack", "Name", "Tag", "Tier", "Checked", "Profiles"):
+        table.add_column(column, overflow="fold")
+    table.add_column("Use", no_wrap=True)
+    for result in report.results:
+        checked = (
+            f"{result.checked_on.isoformat()} ({result.age_days} d)"
+            if result.checked_on is not None
+            else "never dated"
+        )
+        passed = sum(profile.lifecycle == "passed" for profile in result.profiles)
+        profiles = f"{passed} of {len(result.profiles)} passed"
+        table.add_row(
+            *(
+                escape(value)
+                for value in (
+                    result.id,
+                    result.name,
+                    result.tag,
+                    result.tier,
+                    checked,
+                    profiles,
+                    result.use,
+                )
+            )
+        )
+    console.print(table)
+    console.print(
+        "Listed means the automated checks passed, not that the pack was reviewed or is safe. "
+        f"Showing {len(report.results)} of {report.total}.",
+        soft_wrap=True,
+    )
 
 
 @skill_app.command("show")
