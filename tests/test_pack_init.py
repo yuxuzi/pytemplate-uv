@@ -323,3 +323,12 @@ def test_the_cli_refuses_a_non_empty_folder_with_exit_one(tmp_path: Path) -> Non
     assert "not empty" in result.output
     assert as_json.exit_code == 1
     assert json.loads(as_json.output)["error"]["type"] == "PackError"
+
+
+def test_the_packaged_license_is_the_repository_license() -> None:
+    import pytemplate
+
+    repository = Path(__file__).resolve().parents[1] / "LICENSE"
+    packaged = Path(pytemplate.__file__).resolve().parent / "LICENSE"
+
+    assert packaged.read_bytes() == repository.read_bytes()
