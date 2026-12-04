@@ -21,9 +21,6 @@ Ask the user which one fits:
   template: section 3.
 - **Nothing yet**: section 4.
 
-Keep the new pack's folder name free of the old project's name. Each rendered project records the
-pack's folder, so a folder called after the old project would fail the check in section 5.
-
 ## 2. From an existing project
 
 Only files that git tracks are copied, so ask the user to commit what belongs in the pack first.

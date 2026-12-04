@@ -40,13 +40,17 @@ All notable changes to this project are documented here. The format follows
   "Adapted from" the source. A folder that exists and is not empty is refused.
 - `pytemplate pack from-project SRC DEST --project-name NAME [--package-name PKG] [--json]` turns a
   git project into a one-profile pack. It copies only tracked files, never runs anything from the
-  project, and leaves out `.env*` (except `.env.example`), `*.pem`, `*.key`, `id_*`, `uv.lock`, and
+  project, and leaves out `.env*` (except `.env.example`), `*.pem`, `*.key`, SSH private keys (`id_rsa`, `id_ed25519`, ...), `uv.lock`, and
   build or cache output. It renames the package folder, replaces the project name and package name
   as whole words, makes a file `.jinja` only when its text changed, and escapes template syntax
   the project already had. Notebook outputs are cleared. Text that looks like a secret is reported by
   file and kind, and the skill stops for the user. The report goes to stdout, never into the pack.
   Its lifecycle commands come from `pyproject.toml`, the CI workflows, and the Makefile, and only
-  commands that start with `uv` are kept.
+  commands that start with `uv` are kept. A project that does not declare pytest gets
+  `uv run --with pytest pytest`, so its tests run in the hub's clean environment. A name left inside
+  a longer word (`quant-toolbox-plan`, `pkg_name_cache`) is warned about.
+- `pack check --forbid` skips `.copier-answers.yml` and `.pytemplate.toml`, which record the pack's
+  own path, so a pack folder may carry the original project's name.
 - `pytemplate pack check DIR --outdated` also reads PyPI and warns when a declared dependency's lower
   bound is a major version or more behind the newest release. It is off by default, so the check stays
   offline; a failed lookup is a warning. `pytemplate.api.check_pack` takes the same option as

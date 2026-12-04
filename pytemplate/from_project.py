@@ -10,7 +10,6 @@ replaced, and warns about text that looks like a secret; it goes to stdout, neve
 
 from __future__ import annotations
 
-import fnmatch
 import json
 import re
 import shlex
@@ -63,6 +62,8 @@ _EXCLUDED_FOLDERS = frozenset(
 )
 _COMPILED_SUFFIXES = (".pyc", ".pyo")
 _KEY_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".jks")
+# The default names ssh-keygen gives a private key; the matching `.pub` files are public.
+_SSH_KEY_NAME = re.compile(r"^id_(rsa|dsa|ecdsa|ed25519)(_sk)?$")
 _SERVICE_PACKAGES = frozenset({"fastapi", "flask", "django", "starlette", "litestar", "aiohttp"})
 _LIFECYCLE_WORKFLOW = re.compile(r"^\.github/workflows/[^/]+\.ya?ml$")
 _MAKEFILES = frozenset({"Makefile", "makefile", "GNUmakefile"})
@@ -220,7 +221,7 @@ def _excluded(relative: str) -> str | None:
     name = parts[-1]
     if name.startswith(".env") and name != ".env.example":
         return "an environment file, which may hold secrets (only .env.example is copied)"
-    if fnmatch.fnmatch(name, "id_*"):
+    if _SSH_KEY_NAME.match(name):
         return "a possible private SSH key, which is never copied"
     if name.endswith(_KEY_SUFFIXES):
         return "private key or certificate"
@@ -327,13 +328,15 @@ def _copy_one(
     templated = bool(matches) or relative.endswith(".jinja")
     body = _render_body(text, names, matches) if templated else text
     escaped = templated and any(delimiter in text for delimiter in _DELIMITERS)
-    if _leftover(text, names.project_name, matches):
-        warnings.append(
-            f"{relative}: '{names.project_name}' appears inside a longer word, so it is not "
-            "replaced. Edit it, or pack check --forbid will refuse the pack."
-        )
-    if _leftover(relative, names.project_name, list(names.pattern.finditer(relative))):
-        warnings.append(f"{relative}: '{names.project_name}' is in the file name, inside a word.")
+    path_matches = list(names.pattern.finditer(relative))
+    for name in dict.fromkeys((names.project_name, names.package_name)):
+        if _leftover(text, name, matches):
+            warnings.append(
+                f"{relative}: '{name}' appears inside a longer word, so it is not "
+                "replaced. Edit it, or pack check --forbid will refuse the pack."
+            )
+        if _leftover(relative, name, path_matches):
+            warnings.append(f"{relative}: '{name}' is in the file name, inside a word.")
     final = target + ".jinja" if templated else target
     copied = _place(
         template,
@@ -456,6 +459,46 @@ def _workflow_commands(text: str) -> list[str]:
 def _makefile_commands(text: str) -> list[str]:
     """Return the recipe lines of a Makefile (lines that start with a tab)."""
     return [line[1:].lstrip("@-+ ") for line in text.splitlines() if line.startswith("\t")]
+
+
+def _with_pytest(
+    commands: list[str], pyproject: dict[str, Any] | None, warnings: list[str]
+) -> list[str]:
+    """Add ``--with pytest`` to ``uv run pytest`` when the project does not declare pytest.
+
+    Otherwise a rendered project's tests would run only where some other pytest is on ``PATH``,
+    and never in the hub's environment, which passes only ``PATH`` and an empty home.
+    """
+    if _declares(pyproject, "pytest"):
+        return commands
+    changed = [
+        "uv run --with pytest pytest" + command[len("uv run pytest") :]
+        if command == "uv run pytest" or command.startswith("uv run pytest ")
+        else command
+        for command in commands
+    ]
+    if changed != commands:
+        warnings.append(
+            "The project does not declare pytest, so its test command runs as "
+            "`uv run --with pytest pytest`. Add pytest to a dependency group to drop `--with`."
+        )
+    return changed
+
+
+def _declares(pyproject: dict[str, Any] | None, package: str) -> bool:
+    """Return whether ``package`` is in the project's dependencies, extras, or groups."""
+    if pyproject is None:
+        return False
+    project = pyproject.get("project", {})
+    lists: list[Any] = [project.get("dependencies", [])]
+    lists += list(project.get("optional-dependencies", {}).values())
+    lists += list(pyproject.get("dependency-groups", {}).values())
+    return any(
+        isinstance(item, str) and (requirement_name(item) or "").lower() == package
+        for values in lists
+        if isinstance(values, list)
+        for item in values
+    )
 
 
 def _lifecycle(
@@ -677,6 +720,7 @@ def from_project(
                 "No uv command was found in the project's checks, so the default lifecycle "
                 "commands were used: " + "; ".join(DEFAULT_LIFECYCLE) + "."
             )
+        kept = _with_pytest(kept, _read_toml(source), warnings)
         kind = _project_kind(_read_toml(source))
         _write(work / "pytemplate-pack.toml", _manifest_text(pack_id))
         _write(work / "copier.yml", _copier_text())

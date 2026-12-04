@@ -13,7 +13,7 @@ import pytest
 from cli_runner import make_runner
 
 from pytemplate.errors import PackError
-from pytemplate.from_project import DEFAULT_LIFECYCLE, FromProjectReport, from_project, report_lines
+from pytemplate.from_project import FromProjectReport, from_project, report_lines
 from pytemplate.main import app
 from pytemplate.pack_check import check_pack
 from pytemplate.packs import read_pack_manifest
@@ -211,8 +211,6 @@ def test_a_cli_project_becomes_a_pack_that_passes_with_the_old_name_forbidden(
     tmp_path: Path,
 ) -> None:
     project = _cli_project(tmp_path / "tool-cli")
-    # The pack's folder name is recorded in each render's answers file, so it must not carry the
-    # old name, or the forbidden-text check would find it in every project.
     dest = tmp_path / "cli-starter"
 
     report = from_project(project, dest, "tool-cli")
@@ -223,6 +221,19 @@ def test_a_cli_project_becomes_a_pack_that_passes_with_the_old_name_forbidden(
     assert (dest / "cli-starter" / "template" / "{{ package_name }}" / "cli.py.jinja").is_file()
     assert not any("tool_cli" in path.as_posix() for path in dest.rglob("*"))
     assert read_pack_manifest(dest).version == "0.1.0"
+
+
+def test_a_pack_folder_named_after_the_old_project_passes_the_forbidden_text_check(
+    tmp_path: Path,
+) -> None:
+    # The answers and manifest files record the pack's path; they are not the project's text.
+    project = _cli_project(tmp_path / "src" / "tool-cli")
+    dest = tmp_path / "tool-cli"
+
+    report = from_project(project, dest, "tool-cli")
+
+    assert _errors(report) == []
+    assert check_pack(dest, forbid=["tool-cli", "tool_cli"]).ok
 
 
 def test_a_fastapi_service_becomes_a_pack_that_passes(tmp_path: Path) -> None:
@@ -301,6 +312,8 @@ def test_untracked_secrets_build_output_and_locks_are_left_out(tmp_path: Path) -
             ".env.example": "TOKEN=\n",
             ".env.production": "TOKEN=abc\n",
             "keys/id_rsa": "not a real key\n",
+            "keys/id_rsa.pub": "a public key\n",
+            "leaky_app/id_generator.py": "",
             "certs/server.pem": "not a real cert\n",
             "certs/server.key": "not a real key\n",
             "uv.lock": "version = 1\n",
@@ -324,6 +337,7 @@ def test_untracked_secrets_build_output_and_locks_are_left_out(tmp_path: Path) -
     assert "build or cache output" in left_out["build/out.txt"]
     copied = {item.source for item in report.copied}
     assert ".env.example" in copied
+    assert {"keys/id_rsa.pub", "leaky_app/id_generator.py"} <= copied
     assert "scratch.txt" not in copied and "scratch.txt" not in left_out
     assert not any(path.name in {".env", "id_rsa", "uv.lock"} for path in dest.rglob("*"))
 
@@ -442,7 +456,8 @@ def test_lifecycle_commands_come_from_pyproject_workflow_and_makefile(tmp_path: 
     skipped = {(item.source, item.command): item.reason for item in cli.skipped_commands}
     assert skipped[("pyproject.toml", "ruff check .")].startswith("it does not start with uv")
     assert skipped[("Makefile", "make clean")].startswith("it does not start with uv")
-    assert library.lifecycle_commands == ("uv sync", "uv run pytest")
+    # The library declares no pytest, so its tests run with `--with pytest`.
+    assert library.lifecycle_commands == ("uv sync", "uv run --with pytest pytest")
     library_skipped = {item.command: item.reason for item in library.skipped_commands}
     assert library_skipped["uvx mypy mathkit"].startswith("it does not start with uv")
     assert library_skipped["uv python install ${{ matrix.python }}"].startswith(
@@ -470,8 +485,9 @@ def test_a_project_with_no_uv_command_gets_the_default_and_a_warning(tmp_path: P
 
     report = from_project(project, tmp_path / "plain-pack", "plain-app")
 
-    assert report.lifecycle_commands == DEFAULT_LIFECYCLE
+    assert report.lifecycle_commands == ("uv sync", "uv run --with pytest pytest")
     assert any("default lifecycle" in item for item in report.warnings)
+    assert any("does not declare pytest" in item for item in report.warnings)
 
 
 def test_a_name_inside_a_longer_word_is_left_and_warned_about(tmp_path: Path) -> None:
@@ -488,6 +504,23 @@ def test_a_name_inside_a_longer_word_is_left_and_warned_about(tmp_path: Path) ->
 
     assert any("inside a longer word" in item for item in report.warnings)
     assert any("tool-cli" in error for error in _errors(report))
+
+
+def test_a_package_name_inside_a_longer_identifier_is_warned_about(tmp_path: Path) -> None:
+    project = _repo(
+        tmp_path / "ctx",
+        {
+            "pyproject.toml": '[project]\nname = "tool-cli"\nversion = "1"\n',
+            "tool_cli/__init__.py": 'KEY = "tool_cli_calendar"\n',
+        },
+    )
+
+    report = from_project(project, tmp_path / "ctx-pack", "tool-cli")
+
+    assert any(
+        "'tool_cli' appears inside a longer word" in item and "__init__.py" in item
+        for item in report.warnings
+    )
 
 
 def test_the_package_folder_and_its_imports_are_renamed(tmp_path: Path) -> None:
@@ -588,7 +621,7 @@ def test_a_release_command_in_a_workflow_is_never_kept(tmp_path: Path) -> None:
 
     report = from_project(project, tmp_path / "release-pack", "release-app")
 
-    assert report.lifecycle_commands == ("uv build", "uv run pytest")
+    assert report.lifecycle_commands == ("uv build", "uv run --with pytest pytest")
     skipped = {item.command: item.reason for item in report.skipped_commands}
     assert "publish" in skipped["uv publish"]
     assert "self" in skipped["uv self update"]

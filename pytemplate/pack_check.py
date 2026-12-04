@@ -47,7 +47,7 @@ from pytemplate.profiles import (
     _question_specs,
     _read_manifest,
 )
-from pytemplate.rendering import RenderRequest, render
+from pytemplate.rendering import ANSWERS_FILE, MANIFEST_FILE, RenderRequest, render
 
 __all__ = [
     "PackProblem",
@@ -630,9 +630,15 @@ def _agent_ready(
 def _forbidden_text(
     project: Path, forbid: Sequence[str], profile_id: str, problems: list[PackProblem]
 ) -> None:
-    """Refuse any rendered path or file content that contains one of the forbidden texts."""
+    """Refuse any rendered path or file content that contains one of the forbidden texts.
+
+    The answers and manifest files pytemplate writes record the pack's own path, so they are
+    skipped: a pack folder named after the original project is not a leak into the project.
+    """
     for path in sorted(project.rglob("*")):
         relative = path.relative_to(project).as_posix()
+        if relative in (ANSWERS_FILE, MANIFEST_FILE):
+            continue
         for text in forbid:
             if text in relative:
                 _error(
