@@ -22,6 +22,11 @@ from pathlib import Path
 from typing import Any, Literal
 
 from pytemplate.errors import PackError
+from pytemplate.outdated import (
+    lower_bound_major,
+    newest_major,
+    requirement_name,
+)
 from pytemplate.packs import (
     _PACK_KEYS,
     _UNSAFE_SETTINGS,
@@ -522,6 +527,60 @@ def _dependency_names(profile: Profile, problems: list[PackProblem]) -> tuple[st
     return tuple(names)
 
 
+def _outdated_problems(
+    profiles: Sequence[Profile],
+    components: Sequence[Component],
+    latest_version: Callable[[str], str],
+    problems: list[PackProblem],
+) -> None:
+    """Warn about each declared dependency whose lower bound is a major version behind PyPI.
+
+    Each name is looked up once. A failed lookup is a warning for that name, so the check still
+    passes when PyPI cannot be reached.
+    """
+    sources: list[tuple[str | None, str, tuple[str, ...]]] = [
+        (profile.identifier, f"{profile.template_directory}/profile.toml", profile.dependencies)
+        for profile in profiles
+    ]
+    sources += [
+        (None, f"components/{component.identifier}.toml", component.dependencies)
+        for component in components
+    ]
+    lookups: dict[str, str | Exception] = {}
+    for profile_id, label, requirements in sources:
+        for requirement in requirements:
+            name = requirement_name(requirement)
+            floor = lower_bound_major(requirement)
+            if name is None or floor is None:
+                continue
+            if name not in lookups:
+                try:
+                    lookups[name] = latest_version(name)
+                except Exception as error:  # A failed lookup is a finding, not a crash.
+                    lookups[name] = error
+            found = lookups[name]
+            if isinstance(found, Exception):
+                _warning(
+                    problems,
+                    "outdated",
+                    f"Could not read the newest release of {name} on PyPI ({found}); "
+                    "it is not checked.",
+                    profile=profile_id,
+                    path=label,
+                )
+                continue
+            newest = newest_major(found)
+            if newest is not None and newest - floor >= 1:
+                _warning(
+                    problems,
+                    "outdated",
+                    f"'{requirement}' allows major version {floor}, but the newest {name} on PyPI "
+                    f"is {found} (major {newest}). Check the floor for breaking changes.",
+                    profile=profile_id,
+                    path=label,
+                )
+
+
 def _agent_ready(
     project: Path,
     profile_id: str,
@@ -730,6 +789,7 @@ def check_pack(
     lifecycle: bool = False,
     forbid: Sequence[str] = (),
     runner: Runner = run_program,
+    latest_version: Callable[[str], str] | None = None,
 ) -> PackReport:
     """Check the template pack in ``root`` and report every problem it has.
 
@@ -740,6 +800,11 @@ def check_pack(
     ``lifecycle`` renders each profile and runs its lifecycle commands through ``runner``, which
     runs the pack's code. ``forbid`` lists texts that must not appear in any rendered path or
     file. ``runner`` receives the command, the project directory, and the environment.
+
+    ``latest_version`` maps a dependency name to its newest release, such as
+    ``pytemplate.outdated.pypi_latest_version``. When given, each declared dependency whose lower
+    bound is a major version or more behind that release gets a warning. Nothing is read unless
+    it is given, so the default check stays offline; a failed read is a warning, not a refusal.
 
     Raises ``PackError`` only when ``root`` is not a directory or a ``forbid`` text is empty.
     """
@@ -757,6 +822,8 @@ def check_pack(
     _reference_problems(profiles, components, problems)
     _component_choice_problem(questions, components, problems)
     _lifecycle_problems(profiles, components, problems)
+    if latest_version is not None:
+        _outdated_problems(profiles, components, latest_version, problems)
     if not any((pack_root / name).is_file() for name in LICENSE_FILES):
         _warning(
             problems,

@@ -44,6 +44,7 @@ from pytemplate.cli_options import (
 from pytemplate.configuration import ConfigurationError, load_render_request
 from pytemplate.errors import RenderError, RequestError
 from pytemplate.hub import HubPin, pin_for
+from pytemplate.outdated import pypi_latest_version
 from pytemplate.pack_check import PackReport, check_pack
 from pytemplate.packs import PACK_CATEGORIES, open_catalog
 from pytemplate.picker import choose_components, choose_profile
@@ -903,6 +904,14 @@ def pack_check_command(
             "name. Repeat for more than one text.",
         ),
     ] = None,
+    outdated: Annotated[
+        bool,
+        typer.Option(
+            "--outdated",
+            help="Also read PyPI and warn when a dependency's lower bound is a major version or "
+            "more behind the newest release. Opt-in, because it reads the network.",
+        ),
+    ] = False,
     as_json: JsonOption = False,
 ) -> None:
     """Check a template pack and report every problem (exit 0 when there are no errors).
@@ -911,7 +920,12 @@ def pack_check_command(
     scratch name, with Copier's unsafe mode off. Warnings do not fail the check.
     """
     try:
-        report = check_pack(directory, lifecycle=lifecycle, forbid=tuple(forbid or ()))
+        report = check_pack(
+            directory,
+            lifecycle=lifecycle,
+            forbid=tuple(forbid or ()),
+            latest_version=pypi_latest_version if outdated else None,
+        )
     except RequestError as error:
         _fail(error, as_json)
     if as_json:
