@@ -264,7 +264,7 @@ def _rank(
         reviewed_by=version.reviewed_by,
         repository=pack.repository,
         checked_on=version.checked_on,
-        age_days=(today - version.checked_on).days if version.checked_on else None,
+        age_days=max(0, (today - version.checked_on).days) if version.checked_on else None,
         checked_with=version.checked_with,
         profiles=version.profiles,
         matched=matched,
@@ -508,6 +508,8 @@ def _date(value: object, where: str) -> dt.date | None:
     """Return a ``checked_on`` date; the index may hold a TOML date or an ISO string."""
     if value is None:
         return None
+    if isinstance(value, dt.datetime):  # a subclass of date: keep the day only
+        return value.date()
     if isinstance(value, dt.date):
         return value
     if isinstance(value, str):

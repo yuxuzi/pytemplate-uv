@@ -311,6 +311,8 @@ def test_untracked_secrets_build_output_and_locks_are_left_out(tmp_path: Path) -
             ".env": "TOKEN=abc\n",
             ".env.example": "TOKEN=\n",
             ".env.production": "TOKEN=abc\n",
+            "deploy/prod.env": "TOKEN=abc\n",
+            ".pypirc": "[pypi]\npassword = x\n",
             "keys/id_rsa": "not a real key\n",
             "keys/id_rsa.pub": "a public key\n",
             "leaky_app/id_generator.py": "",
@@ -329,6 +331,8 @@ def test_untracked_secrets_build_output_and_locks_are_left_out(tmp_path: Path) -
     left_out = _left_out(report)
     assert "environment file" in left_out[".env"]
     assert "environment file" in left_out[".env.production"]
+    assert "environment file" in left_out["deploy/prod.env"]
+    assert "credentials file" in left_out[".pypirc"]
     assert "private SSH key" in left_out["keys/id_rsa"]
     assert "private key or certificate" in left_out["certs/server.pem"]
     assert "private key or certificate" in left_out["certs/server.key"]
@@ -612,7 +616,7 @@ def test_a_release_command_in_a_workflow_is_never_kept(tmp_path: Path) -> None:
         {
             "pyproject.toml": '[project]\nname = "release-app"\nversion = "1"\n',
             ".github/workflows/release.yml": (
-                "name: release\njobs:\n  publish:\n    steps:\n"
+                "name: release\non: [push]\njobs:\n  publish:\n    steps:\n"
                 "      - run: uv build\n      - run: uv publish\n      - run: uv self update\n"
                 "      - run: uv run pytest\n"
             ),
@@ -625,3 +629,129 @@ def test_a_release_command_in_a_workflow_is_never_kept(tmp_path: Path) -> None:
     skipped = {item.command: item.reason for item in report.skipped_commands}
     assert "publish" in skipped["uv publish"]
     assert "self" in skipped["uv self update"]
+
+
+def test_only_ci_workflows_are_read_and_outside_paths_are_skipped(tmp_path: Path) -> None:
+    project = _repo(
+        tmp_path / "wf-app",
+        {
+            "pyproject.toml": '[project]\nname = "wf-app"\nversion = "1"\n',
+            ".github/workflows/ci.yml": (
+                "on:\n  pull_request:\njobs:\n  test:\n    steps:\n"
+                "      - run: |\n"
+                "          uv run ruff check \\\n"
+                "            src\n"
+                '          if [ -n "$X" ]; then\n'
+                "            echo yes\n"
+                "          fi\n"
+                "          uv run tool --index ../head/index\n"
+            ),
+            ".github/workflows/nightly.yml": (
+                "on:\n  schedule:\n    - cron: '0 0 * * *'\njobs:\n  slow:\n    steps:\n"
+                "      - run: uv run slow-check --network\n"
+            ),
+        },
+    )
+
+    report = from_project(project, tmp_path / "wf-pack", "wf-app")
+
+    assert report.lifecycle_commands == ("uv run ruff check src",)
+    skipped = {item.command: item.reason for item in report.skipped_commands}
+    assert "outside the project" in skipped["uv run tool --index ../head/index"]
+    assert not any(command.startswith(("if ", "fi")) for command in skipped)
+    assert "uv run slow-check --network" not in skipped
+    assert any("nightly.yml" in item and "not a CI workflow" in item for item in report.warnings)
+
+
+def test_conditional_deploy_and_tag_commands_in_ci_workflows_are_not_kept(
+    tmp_path: Path,
+) -> None:
+    project = _repo(
+        tmp_path / "cond-app",
+        {
+            "pyproject.toml": '[project]\nname = "cond-app"\nversion = "1"\n',
+            ".github/workflows/ci.yml": (
+                "on:\n  push:\n  schedule:\n    - cron: '0 0 * * *'\njobs:\n"
+                "  test:\n    steps:\n"
+                "      - run: |\n"
+                "          uv run ruff check .\n"
+                '          if [ -n "$FULL" ]; then\n'
+                "            uv run full-check\n"
+                "          fi\n"
+                "          uv run tool --index=../head/index\n"
+                "      - if: github.event_name == 'schedule'\n"
+                "        run: uv run slow-check --network\n"
+                "  nightly:\n    if: github.event_name == 'schedule'\n    steps:\n"
+                "      - run: uv run nightly-check\n"
+                "  deploy:\n    environment: production\n    steps:\n"
+                "      - run: uv run python scripts/deploy.py\n"
+            ),
+            ".github/workflows/release.yml": (
+                "on:\n  push:\n    tags: ['v*']\njobs:\n  release:\n    steps:\n"
+                "      - run: uv run python scripts/release.py\n"
+            ),
+        },
+    )
+
+    report = from_project(project, tmp_path / "cond-pack", "cond-app")
+
+    assert report.lifecycle_commands == ("uv run ruff check .",)
+    skipped = {item.command: item.reason for item in report.skipped_commands}
+    assert "shell condition" in skipped["uv run full-check"]
+    assert "outside the project" in skipped["uv run tool --index=../head/index"]
+    assert "step runs only when" in skipped["uv run slow-check --network"]
+    assert "job runs only when" in skipped["uv run nightly-check"]
+    assert "environment" in skipped["uv run python scripts/deploy.py"]
+    assert "uv run python scripts/release.py" not in skipped
+    assert any("release.yml" in item and "not a CI workflow" in item for item in report.warnings)
+
+
+def test_a_file_name_with_template_syntax_is_escaped_and_renders_unchanged(
+    tmp_path: Path,
+) -> None:
+    project = _repo(
+        tmp_path / "fixture-app",
+        {
+            "pyproject.toml": '[project]\nname = "fixture-app"\nversion = "1"\n',
+            "fixture_app/__init__.py": "",
+            "tests/pack/{{ _copier_conf.answers_file }}.jinja": "{{ _copier_answers }}\n",
+        },
+    )
+    dest = tmp_path / "fixture-pack"
+
+    report = from_project(project, dest, "fixture-app")
+
+    assert "tests/pack/{{ _copier_conf.answers_file }}.jinja" not in _left_out(report)
+    project_path = _render(dest, report.pack_id, "other-app", tmp_path)
+    rendered = project_path / "tests" / "pack" / "{{ _copier_conf.answers_file }}.jinja"
+    assert rendered.read_text(encoding="utf-8") == "{{ _copier_answers }}\n"
+
+
+def test_a_one_word_project_keeps_its_package_and_imports_as_the_package(tmp_path: Path) -> None:
+    project = _repo(
+        tmp_path / "widget",
+        {
+            "pyproject.toml": (
+                '[project]\nname = "widget"\nversion = "1"\n'
+                '[project.scripts]\nwidget = "widget.cli:main"\n'
+            ),
+            "widget/__init__.py": "VALUE = 1\n",
+            "widget/cli.py": "from widget import VALUE\nimport widget\n\n\ndef main() -> int:\n"
+            "    return VALUE + widget.VALUE\n",
+            "README.md": "# widget\n\nRun `widget`, or `import widget` in Python.\n",
+        },
+    )
+    dest = tmp_path / "widget-pack"
+
+    report = from_project(project, dest, "widget")
+    rendered = _render(dest, report.pack_id, "my-widget", tmp_path)
+
+    cli = (rendered / "my_widget" / "cli.py").read_text(encoding="utf-8")
+    assert cli.startswith("from my_widget import VALUE\nimport my_widget\n")
+    assert "my_widget.VALUE" in cli
+    pyproject = (rendered / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'name = "my-widget"' in pyproject
+    assert 'my-widget = "my_widget.cli:main"' in pyproject
+    readme = (rendered / "README.md").read_text(encoding="utf-8")
+    assert readme.startswith("# my-widget\n") and "`import my_widget`" in readme
+    assert report.package_name_replacements and report.project_name_replacements

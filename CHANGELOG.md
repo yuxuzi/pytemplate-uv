@@ -28,7 +28,9 @@ All notable changes to this project are documented here. The format follows
   `index.json` URL or file, or a hub checkout's `index/` directory), and `--json`. The default
   source is the hub website, or `PYTEMPLATE_HUB_SEARCH_URL`. Yanked versions are skipped, and each
   result carries its check date, age, and `-h owner/pack@tag`. An index with format other than 1 is
-  refused, and an unreachable website names the `git clone` fallback.
+  refused, and an unreachable website names the `git clone` fallback. `pytemplate.api.search`
+  returns a `SearchReport`; `pytemplate.api` also exports its `SearchResult`, `SourceInfo`, and
+  `ProfileSummary`.
 - The `pytemplate-find` skill searches the hub, shows the candidates with their trust and check
   dates, and hands off to the `pytemplate` skill.
 - `pytemplate pack init DIR [--from SOURCE] [--json]` starts a template pack. Without `--from` it
@@ -40,13 +42,17 @@ All notable changes to this project are documented here. The format follows
   "Adapted from" the source. A folder that exists and is not empty is refused.
 - `pytemplate pack from-project SRC DEST --project-name NAME [--package-name PKG] [--json]` turns a
   git project into a one-profile pack. It copies only tracked files, never runs anything from the
-  project, and leaves out `.env*` (except `.env.example`), `*.pem`, `*.key`, SSH private keys (`id_rsa`, `id_ed25519`, ...), `uv.lock`, and
-  build or cache output. It renames the package folder, replaces the project name and package name
+  project, and leaves out `.env*` and `*.env` (except `.env.example`), `.pypirc`, `.netrc`, `.npmrc`,
+  `*.pem`, `*.key`, SSH private keys (`id_rsa`, `id_ed25519`, ...), `uv.lock`, and build or cache
+  output. It renames the package folder, replaces the project name and package name
   as whole words, makes a file `.jinja` only when its text changed, and escapes template syntax
   the project already had. Notebook outputs are cleared. Text that looks like a secret is reported by
   file and kind, and the skill stops for the user. The report goes to stdout, never into the pack.
   Its lifecycle commands come from `pyproject.toml`, the CI workflows, and the Makefile, and only
-  commands that start with `uv` are kept. A project that does not declare pytest gets
+  commands that start with `uv` are kept. A CI workflow is one that runs on `push` (not of tags
+  only) or `pull_request`; its deploy jobs (with an `environment`), jobs and steps with an `if`,
+  commands inside a shell `if` or loop, and commands that reach outside the project are reported
+  and not kept. A project that does not declare pytest gets
   `uv run --with pytest pytest`, so its tests run in the hub's clean environment. A name left inside
   a longer word (`quant-toolbox-plan`, `pkg_name_cache`) is warned about.
 - `pack check --forbid` skips `.copier-answers.yml` and `.pytemplate.toml`, which record the pack's

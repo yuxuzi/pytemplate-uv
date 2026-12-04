@@ -44,6 +44,11 @@ ANSWERS_TEMPLATE = "{{ _copier_conf.answers_file }}.jinja"
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _PACKAGE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _DELIMITERS = ("{{", "{%", "{#")
+# A shared project and package name is the package after `from` or `import`, or before `.x`/`:x`.
+_IMPORT_BEFORE = re.compile(r"\b(?:from|import)\s+$")
+_MODULE_AFTER = re.compile(r"[.:][A-Za-z_]")
+# Splits a file name around template delimiters, keeping them, so each can be escaped.
+_DELIMITER_SPLIT = re.compile(r"(\{\{|\{%|\{#)")
 _EXCLUDED_FOLDERS = frozenset(
     {
         "__pycache__",
@@ -61,10 +66,18 @@ _EXCLUDED_FOLDERS = frozenset(
     }
 )
 _COMPILED_SUFFIXES = (".pyc", ".pyo")
+# Tools keep passwords and tokens in these files.
+_CREDENTIAL_FILES = frozenset({".pypirc", ".netrc", ".npmrc"})
 _KEY_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".jks")
 # The default names ssh-keygen gives a private key; the matching `.pub` files are public.
 _SSH_KEY_NAME = re.compile(r"^id_(rsa|dsa|ecdsa|ed25519)(_sk)?$")
 _SERVICE_PACKAGES = frozenset({"fastapi", "flask", "django", "starlette", "litestar", "aiohttp"})
+# Shell control words are part of a script, not commands, so they are not reported.
+_SHELL_KEYWORDS = frozenset(
+    {"if", "then", "else", "elif", "fi", "for", "while", "do", "done", "case", "esac"}
+)
+_SHELL_OPENERS = frozenset({"if", "for", "while", "until", "case"})
+_SHELL_CLOSERS = frozenset({"fi", "done", "esac"})
 _LIFECYCLE_WORKFLOW = re.compile(r"^\.github/workflows/[^/]+\.ya?ml$")
 _MAKEFILES = frozenset({"Makefile", "makefile", "GNUmakefile"})
 # uv subcommands that publish or change the installed uv: a pack check must never run them.
@@ -162,19 +175,37 @@ class _Names:
             rf"(?<![A-Za-z0-9_-]){re.escape(project_name)}(?![A-Za-z0-9_-])"
         )
 
-    def variable(self, word: str) -> str:
-        """Return the Copier expression for a matched name."""
-        return "{{ project_name }}" if word == self.project_name else "{{ package_name }}"
+    def variable(self, word: str, text: str = "", start: int = 0, *, python: bool = False) -> str:
+        """Return the Copier expression for a name matched at ``text[start:]``.
+
+        When the project and package share one name (a project called ``widget`` with the package
+        ``widget``), the context decides: Python files, imports, and dotted or ``module:attr``
+        references are the package; anything else, such as prose or ``name =``, is the project.
+        """
+        if word != self.project_name:
+            return "{{ package_name }}"
+        if self.project_name != self.package_name:
+            return "{{ project_name }}"
+        end = start + len(word)
+        if python or _IMPORT_BEFORE.search(text[:start]) or _MODULE_AFTER.match(text, end):
+            return "{{ package_name }}"
+        return "{{ project_name }}"
 
     def path(self, relative: str) -> str:
-        """Return a tracked path with its names replaced, refusing template syntax in a name."""
+        """Return a tracked path with its names replaced and any template syntax escaped."""
         parts = []
         for segment in relative.split("/"):
-            if any(delimiter in segment for delimiter in _DELIMITERS):
-                raise _LeftOutError(
-                    "the file name contains template syntax, which pytemplate cannot copy"
+            pieces = _DELIMITER_SPLIT.split(segment)
+            parts.append(
+                "".join(
+                    f"{{{{ '{piece}' }}}}"
+                    if piece in _DELIMITERS
+                    else self.pattern.sub(
+                        lambda match: self.variable(match.group(0), python=True), piece
+                    )
+                    for piece in pieces
                 )
-            parts.append(self.pattern.sub(lambda match: self.variable(match.group(0)), segment))
+            )
         return "/".join(parts)
 
 
@@ -219,8 +250,10 @@ def _excluded(relative: str) -> str | None:
     """Return why a tracked path is never copied, or None when it may be."""
     parts = relative.split("/")
     name = parts[-1]
-    if name.startswith(".env") and name != ".env.example":
+    if (name.startswith(".env") or name.endswith(".env")) and name != ".env.example":
         return "an environment file, which may hold secrets (only .env.example is copied)"
+    if name in _CREDENTIAL_FILES:
+        return "a credentials file for a package index or host, which is never copied"
     if _SSH_KEY_NAME.match(name):
         return "a possible private SSH key, which is never copied"
     if name.endswith(_KEY_SUFFIXES):
@@ -276,13 +309,15 @@ def _escape(piece: str) -> str:
     return "{% raw %}" + piece + "{% endraw %}"
 
 
-def _render_body(text: str, names: _Names, matches: list[re.Match[str]]) -> str:
+def _render_body(
+    text: str, names: _Names, matches: list[re.Match[str]], *, python: bool = False
+) -> str:
     """Return a file's text with each name replaced by its variable and the rest escaped."""
     pieces: list[str] = []
     cursor = 0
     for match in matches:
         pieces.append(_escape(text[cursor : match.start()]))
-        pieces.append(names.variable(match.group(0)))
+        pieces.append(names.variable(match.group(0), text, match.start(), python=python))
         cursor = match.end()
     pieces.append(_escape(text[cursor:]))
     return "".join(pieces)
@@ -326,7 +361,9 @@ def _copy_one(
     _scan_secrets(relative, text, secrets)
     matches = list(names.pattern.finditer(text))
     templated = bool(matches) or relative.endswith(".jinja")
-    body = _render_body(text, names, matches) if templated else text
+    python = relative.endswith((".py", ".pyi"))
+    body = _render_body(text, names, matches, python=python) if templated else text
+    chosen = [names.variable(m.group(0), text, m.start(), python=python) for m in matches]
     escaped = templated and any(delimiter in text for delimiter in _DELIMITERS)
     path_matches = list(names.pattern.finditer(relative))
     for name in dict.fromkeys((names.project_name, names.package_name)):
@@ -351,8 +388,8 @@ def _copy_one(
         target=copied.target,
         templated=templated,
         replacements=len(matches),
-        project_name_replacements=sum(1 for m in matches if m.group(0) == names.project_name),
-        package_name_replacements=sum(1 for m in matches if m.group(0) != names.project_name),
+        project_name_replacements=chosen.count("{{ project_name }}"),
+        package_name_replacements=chosen.count("{{ package_name }}"),
         escaped=escaped,
         renamed=copied.renamed,
         notebook_outputs_cleared=cleared,
@@ -443,17 +480,92 @@ def _pyproject_commands(data: dict[str, Any] | None) -> list[str]:
     return found
 
 
-def _workflow_commands(text: str) -> list[str]:
-    """Return each ``run:`` line of a GitHub Actions workflow."""
+def _workflow_commands(text: str) -> tuple[list[str], list[tuple[str, str]]] | None:
+    """Return a CI workflow's ``run:`` commands and the ones left out with reasons, or None.
+
+    A CI workflow runs on ``push`` (other than a push of tags only) or ``pull_request``; a
+    scheduled, manual, or release workflow deploys or publishes rather than checks, and gives None.
+    Within a CI workflow, a job with an ``environment`` deploys, and a job or step with an ``if``
+    runs only sometimes, so their commands are left out, as are commands inside a shell ``if`` or
+    loop. Lines continued with a backslash are joined.
+    """
     data = yaml.safe_load(text)
+    if not isinstance(data, dict):
+        return [], []
+    # YAML 1.1 reads the bare key `on` as the boolean True.
+    triggers = data.get("on", data.get(True))
+    names = [triggers] if isinstance(triggers, str) else list(triggers or [])
+    push = triggers.get("push") if isinstance(triggers, dict) else None
+    if isinstance(push, dict) and "tags" in push and "branches" not in push:
+        names.remove("push")
+    if not {"push", "pull_request"} & set(names):
+        return None
     found: list[str] = []
-    jobs = data.get("jobs") if isinstance(data, dict) else None
+    left_out: list[tuple[str, str]] = []
+    jobs = data.get("jobs")
     for job in jobs.values() if isinstance(jobs, dict) else []:
-        steps = job.get("steps") if isinstance(job, dict) else None
+        if not isinstance(job, dict):
+            continue
+        job_reason = (
+            "its CI job deploys to an environment"
+            if "environment" in job
+            else "its CI job runs only when a condition holds"
+            if "if" in job
+            else None
+        )
+        steps = job.get("steps")
         for step in steps if isinstance(steps, list) else []:
-            if isinstance(step, dict) and isinstance(step.get("run"), str):
-                found.extend(str(step["run"]).splitlines())
-    return found
+            if not (isinstance(step, dict) and isinstance(step.get("run"), str)):
+                continue
+            reason = job_reason or (
+                "its CI step runs only when a condition holds" if "if" in step else None
+            )
+            for line, conditional in _script_commands(str(step["run"])):
+                if reason or conditional:
+                    left_out.append(
+                        (line, reason or "it runs only under a shell condition or loop")
+                    )
+                else:
+                    found.append(line)
+    return found, left_out
+
+
+def _script_commands(script: str) -> list[tuple[str, bool]]:
+    """Return a shell script's commands, each with whether it is inside an ``if``, loop, or case.
+
+    Blank lines, comments, and the shell's own control words are left out.
+    """
+    commands: list[tuple[str, bool]] = []
+    depth = 0
+    for line in _joined_lines(script):
+        words = line.replace(";", " ; ").split()
+        if not words or words[0].startswith("#"):
+            continue
+        inside = depth > 0
+        depth = max(
+            0,
+            depth
+            + sum(word in _SHELL_OPENERS for word in words)
+            - sum(word in _SHELL_CLOSERS for word in words),
+        )
+        if words[0] not in _SHELL_KEYWORDS:
+            commands.append((line, inside))
+    return commands
+
+
+def _joined_lines(script: str) -> list[str]:
+    """Return a shell script's lines, joining those continued with a trailing backslash."""
+    lines: list[str] = []
+    pending = ""
+    for line in script.splitlines():
+        if line.rstrip().endswith("\\"):
+            pending += line.rstrip()[:-1].strip() + " "
+            continue
+        lines.append(pending + line.strip())
+        pending = ""
+    if pending:
+        lines.append(pending.strip())
+    return lines
 
 
 def _makefile_commands(text: str) -> list[str]:
@@ -509,6 +621,7 @@ def _lifecycle(
 ) -> tuple[list[str], list[SkippedCommand]]:
     """Return the project's own ``uv`` checks, and the commands that were not kept, with reasons."""
     candidates: list[tuple[str, str]] = []
+    conditional: list[SkippedCommand] = []
     pyproject_data = _read_toml(source) if "pyproject.toml" in tracked else None
     if "pyproject.toml" in tracked and pyproject_data is None:
         warnings.append("pyproject.toml could not be read for lifecycle commands.")
@@ -519,21 +632,33 @@ def _lifecycle(
             continue
         try:
             text = (source / relative).read_text(encoding="utf-8")
-            lines = (
+            workflow = (
                 _workflow_commands(text)
                 if relative.endswith((".yml", ".yaml"))
-                else (_makefile_commands(text))
+                else (_makefile_commands(text), [])
             )
         except (OSError, UnicodeDecodeError, ValueError, yaml.YAMLError) as error:
             warnings.append(f"{relative} could not be read for lifecycle commands ({error}).")
             continue
+        if workflow is None:
+            warnings.append(
+                f"{relative} does not run on push or pull_request, so it is not a CI workflow and "
+                "its commands are not read."
+            )
+            continue
+        lines, left_out = workflow
         candidates += [(relative, line) for line in lines]
+        conditional += [
+            SkippedCommand(source=relative, command=line, reason=reason)
+            for line, reason in left_out
+            if line.split()[0] == "uv"
+        ]
 
     kept: list[str] = []
-    skipped: list[SkippedCommand] = []
+    skipped = conditional
     for origin, raw in candidates:
         command = raw.strip()
-        if not command or command.startswith("#"):
+        if not command or command.startswith("#") or command.split()[0] in _SHELL_KEYWORDS:
             continue
         skipped_reason = _skip_reason(command, names)
         if skipped_reason is None:
@@ -560,6 +685,13 @@ def _skip_reason(command: str, names: _Names) -> str | None:
         marker in command for marker in ("$(", "`")
     ):
         return "it needs a shell, which the checks do not start"
+    # A path can also be an option's value, as in `--index=../head`.
+    if any(
+        part == ".." or part.startswith("../") or "/../" in part
+        for token in tokens
+        for part in token.split("=")
+    ):
+        return "it reaches outside the project, which a generated project does not have"
     if names.name_pattern.search(command):
         return "it mentions the old project name; rewrite it for the new name"
     return None

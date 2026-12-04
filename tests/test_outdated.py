@@ -152,3 +152,15 @@ def test_an_unreachable_pypi_is_refused_with_the_reason(monkeypatch: pytest.Monk
 
     with pytest.raises(PackError, match="network is down"):
         outdated.pypi_latest_version("rich")
+
+
+def test_a_dependency_group_floor_is_checked_too(pack: Path) -> None:
+    (profile,) = pack.glob("*/profile.toml")
+    with profile.open("a", encoding="utf-8") as handle:
+        handle.write('\n[dependency_groups]\ndev = ["pytest>=7"]\n')
+    index = FakeIndex({"pydantic": "2.9.0", "rich": "13.9.0", "pytest": "9.0.0"})
+
+    report = check_pack(pack, latest_version=index)
+
+    messages = _outdated_codes(report.problems)
+    assert len(messages) == 1 and "pytest>=7" in messages[0]
