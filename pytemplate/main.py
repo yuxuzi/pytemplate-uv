@@ -17,9 +17,11 @@ from rich.markup import escape
 from rich.table import Table
 
 from pytemplate.agent_skill import (
+    SKILL_NAME,
+    SKILLS,
     SkillInstallError,
     default_skills_dir,
-    install_skill,
+    install_skills,
     skill_text,
 )
 from pytemplate.cli_options import (
@@ -799,13 +801,30 @@ def search_command(
 
 
 @skill_app.command("show")
-def skill_show() -> None:
-    """Print the skill (SKILL.md) for use with any AI tool."""
-    typer.echo(skill_text(), nl=False)
+def skill_show(
+    name: Annotated[
+        str,
+        typer.Argument(help=f"Skill to print: {', '.join(SKILLS)}"),
+    ] = SKILL_NAME,
+) -> None:
+    """Print a skill (SKILL.md) for use with any AI tool; the default is pytemplate."""
+    try:
+        text = skill_text(name)
+    except SkillInstallError as error:
+        err_console.print(f"[red]Error:[/] {escape(str(error))}")
+        raise typer.Exit(code=EXIT_INVALID) from error
+    typer.echo(text, nl=False)
 
 
 @skill_app.command("install")
 def skill_install(
+    skill: Annotated[
+        str | None,
+        typer.Option(
+            "--skill",
+            help=f"Install only this skill: {', '.join(SKILLS)}. Default: all of them.",
+        ),
+    ] = None,
     project: Annotated[
         bool,
         typer.Option("--project", help="Install into this directory instead of the home directory"),
@@ -823,14 +842,17 @@ def skill_install(
     ] = None,
     force: Annotated[bool, typer.Option("--force", help="Replace an existing skill")] = False,
 ) -> None:
-    """Install the skill so an AI coding agent can create projects with pytemplate."""
+    """Install the skills so an AI coding agent can create and find projects with pytemplate."""
     try:
         skills_dir = dest if dest is not None else default_skills_dir(project=project, agent=agent)
-        target = install_skill(skills_dir, force=force)
+        targets = install_skills(
+            skills_dir, names=SKILLS if skill is None else (skill,), force=force
+        )
     except SkillInstallError as error:
         err_console.print(f"[red]Error:[/] {escape(str(error))}")
-        raise typer.Exit(code=1) from error
-    console.print(f"[green]Installed[/] skill at {target}")
+        raise typer.Exit(code=EXIT_INVALID) from error
+    for target in targets:
+        console.print(f"[green]Installed[/] skill at {target}")
 
 
 if __name__ == "__main__":
