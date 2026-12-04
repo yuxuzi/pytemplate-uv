@@ -19,6 +19,14 @@ every problem of a pack (``report.problems``, each a ``PackProblem`` with a ``se
 there is any error. It is the same check as ``pytemplate pack check``; ``lifecycle=True`` runs the
 pack's code.
 
+``init_pack(dest, source=None)`` starts a pack and returns an ``InitReport``: a minimal one, a
+standalone ``bundled:PROFILE``, or an editable copy of another pack. ``from_project(src, dest,
+project_name, package_name=None)`` turns a git project into a one-profile pack and returns a
+``FromProjectReport``; ``report_lines`` formats that report. Neither runs code from its source.
+
+``check_pack(..., latest_version=pypi_latest_version)`` adds the opt-in dependency-floor warnings,
+which read PyPI; without it nothing is read.
+
 Errors: catch `RequestError` for an invalid request (nothing was written); it covers
 `ConfigurationError`, `ManifestError`, `PackError`, and the profile and component errors, which are
 also `ValueError` for compatibility. Any other `RenderError` means rendering or writing failed.
@@ -29,7 +37,18 @@ from __future__ import annotations
 from pytemplate.configuration import ConfigurationError
 from pytemplate.configuration import load_render_request as load_request
 from pytemplate.errors import PackError, RenderError, RequestError
+from pytemplate.from_project import (
+    CopiedFile,
+    FromProjectReport,
+    LeftOut,
+    SecretFinding,
+    SkippedCommand,
+    from_project,
+    report_lines,
+)
+from pytemplate.outdated import pypi_latest_version
 from pytemplate.pack_check import PackProblem, PackReport, ProfileReport, check_pack
+from pytemplate.pack_init import InitReport, init_pack
 from pytemplate.packs import (
     PACK_CATEGORIES,
     PackManifest,
@@ -63,6 +82,10 @@ __all__ = [
     "ComponentCompatibilityError",
     "ComponentNotFoundError",
     "ConfigurationError",
+    "CopiedFile",
+    "FromProjectReport",
+    "InitReport",
+    "LeftOut",
     "ManifestError",
     "PackError",
     "PackManifest",
@@ -80,14 +103,20 @@ __all__ = [
     "SearchError",
     "SearchReport",
     "SearchResult",
+    "SecretFinding",
     "Setting",
+    "SkippedCommand",
     "TemplateSource",
     "bundled_catalog",
     "check_pack",
+    "from_project",
+    "init_pack",
     "load_request",
     "open_catalog",
     "pack_digest",
+    "pypi_latest_version",
     "read_pack_manifest",
+    "report_lines",
     "plan",
     "render",
     "resolve",
