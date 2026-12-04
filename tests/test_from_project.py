@@ -571,3 +571,24 @@ def test_an_absent_git_program_is_refused(tmp_path: Path, monkeypatch: pytest.Mo
 
     with pytest.raises(PackError, match="git is required"):
         from_project(project, tmp_path / "nogit", "tool-cli")
+
+
+def test_a_release_command_in_a_workflow_is_never_kept(tmp_path: Path) -> None:
+    project = _repo(
+        tmp_path / "release-app",
+        {
+            "pyproject.toml": '[project]\nname = "release-app"\nversion = "1"\n',
+            ".github/workflows/release.yml": (
+                "name: release\njobs:\n  publish:\n    steps:\n"
+                "      - run: uv build\n      - run: uv publish\n      - run: uv self update\n"
+                "      - run: uv run pytest\n"
+            ),
+        },
+    )
+
+    report = from_project(project, tmp_path / "release-pack", "release-app")
+
+    assert report.lifecycle_commands == ("uv build", "uv run pytest")
+    skipped = {item.command: item.reason for item in report.skipped_commands}
+    assert "publish" in skipped["uv publish"]
+    assert "self" in skipped["uv self update"]

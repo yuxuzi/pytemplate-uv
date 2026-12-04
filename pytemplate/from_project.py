@@ -66,6 +66,8 @@ _KEY_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".jks")
 _SERVICE_PACKAGES = frozenset({"fastapi", "flask", "django", "starlette", "litestar", "aiohttp"})
 _LIFECYCLE_WORKFLOW = re.compile(r"^\.github/workflows/[^/]+\.ya?ml$")
 _MAKEFILES = frozenset({"Makefile", "makefile", "GNUmakefile"})
+# uv subcommands that publish or change the installed uv: a pack check must never run them.
+_NOT_CHECKS = frozenset({"publish", "self"})
 _SHELL_OPERATORS = frozenset({"&&", "||", ";", "|", ">", ">>", "<", "&"})
 _SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("private key", re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----")),
@@ -509,6 +511,8 @@ def _skip_reason(command: str, names: _Names) -> str | None:
         return "it cannot be split into arguments"
     if not tokens or tokens[0] != "uv":
         return "it does not start with uv, so pytemplate does not keep it"
+    if len(tokens) > 1 and tokens[1] in _NOT_CHECKS:
+        return f"uv {tokens[1]} changes something outside the project, so it is not kept"
     if any(token in _SHELL_OPERATORS for token in tokens) or any(
         marker in command for marker in ("$(", "`")
     ):
