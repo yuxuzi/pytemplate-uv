@@ -44,6 +44,8 @@ ANSWERS_TEMPLATE = "{{ _copier_conf.answers_file }}.jinja"
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _PACKAGE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _DELIMITERS = ("{{", "{%", "{#")
+# Splits a file name around template delimiters, keeping them, so each can be escaped.
+_DELIMITER_SPLIT = re.compile(r"(\{\{|\{%|\{#)")
 _EXCLUDED_FOLDERS = frozenset(
     {
         "__pycache__",
@@ -65,6 +67,10 @@ _KEY_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".jks")
 # The default names ssh-keygen gives a private key; the matching `.pub` files are public.
 _SSH_KEY_NAME = re.compile(r"^id_(rsa|dsa|ecdsa|ed25519)(_sk)?$")
 _SERVICE_PACKAGES = frozenset({"fastapi", "flask", "django", "starlette", "litestar", "aiohttp"})
+# Shell control words are part of a script, not commands, so they are not reported.
+_SHELL_KEYWORDS = frozenset(
+    {"if", "then", "else", "elif", "fi", "for", "while", "do", "done", "case", "esac"}
+)
 _LIFECYCLE_WORKFLOW = re.compile(r"^\.github/workflows/[^/]+\.ya?ml$")
 _MAKEFILES = frozenset({"Makefile", "makefile", "GNUmakefile"})
 # uv subcommands that publish or change the installed uv: a pack check must never run them.
@@ -167,14 +173,18 @@ class _Names:
         return "{{ project_name }}" if word == self.project_name else "{{ package_name }}"
 
     def path(self, relative: str) -> str:
-        """Return a tracked path with its names replaced, refusing template syntax in a name."""
+        """Return a tracked path with its names replaced and any template syntax escaped."""
         parts = []
         for segment in relative.split("/"):
-            if any(delimiter in segment for delimiter in _DELIMITERS):
-                raise _LeftOutError(
-                    "the file name contains template syntax, which pytemplate cannot copy"
+            pieces = _DELIMITER_SPLIT.split(segment)
+            parts.append(
+                "".join(
+                    f"{{{{ '{piece}' }}}}"
+                    if piece in _DELIMITERS
+                    else self.pattern.sub(lambda match: self.variable(match.group(0)), piece)
+                    for piece in pieces
                 )
-            parts.append(self.pattern.sub(lambda match: self.variable(match.group(0)), segment))
+            )
         return "/".join(parts)
 
 
@@ -443,17 +453,43 @@ def _pyproject_commands(data: dict[str, Any] | None) -> list[str]:
     return found
 
 
-def _workflow_commands(text: str) -> list[str]:
-    """Return each ``run:`` line of a GitHub Actions workflow."""
+def _workflow_commands(text: str) -> list[str] | None:
+    """Return each command of a CI workflow's ``run:`` steps, or None for another workflow.
+
+    A CI workflow runs on ``push`` or ``pull_request``; a scheduled, manual, or release workflow
+    deploys or publishes rather than checks. Lines continued with a backslash are joined.
+    """
     data = yaml.safe_load(text)
+    if not isinstance(data, dict):
+        return []
+    # YAML 1.1 reads the bare key `on` as the boolean True.
+    triggers = data.get("on", data.get(True))
+    names = [triggers] if isinstance(triggers, str) else list(triggers or [])
+    if not {"push", "pull_request"} & set(names):
+        return None
     found: list[str] = []
-    jobs = data.get("jobs") if isinstance(data, dict) else None
+    jobs = data.get("jobs")
     for job in jobs.values() if isinstance(jobs, dict) else []:
         steps = job.get("steps") if isinstance(job, dict) else None
         for step in steps if isinstance(steps, list) else []:
             if isinstance(step, dict) and isinstance(step.get("run"), str):
-                found.extend(str(step["run"]).splitlines())
+                found.extend(_joined_lines(str(step["run"])))
     return found
+
+
+def _joined_lines(script: str) -> list[str]:
+    """Return a shell script's lines, joining those continued with a trailing backslash."""
+    lines: list[str] = []
+    pending = ""
+    for line in script.splitlines():
+        if line.rstrip().endswith("\\"):
+            pending += line.rstrip()[:-1].strip() + " "
+            continue
+        lines.append(pending + line.strip())
+        pending = ""
+    if pending:
+        lines.append(pending.strip())
+    return lines
 
 
 def _makefile_commands(text: str) -> list[str]:
@@ -527,13 +563,19 @@ def _lifecycle(
         except (OSError, UnicodeDecodeError, ValueError, yaml.YAMLError) as error:
             warnings.append(f"{relative} could not be read for lifecycle commands ({error}).")
             continue
+        if lines is None:
+            warnings.append(
+                f"{relative} does not run on push or pull_request, so it is not a CI workflow and "
+                "its commands are not read."
+            )
+            continue
         candidates += [(relative, line) for line in lines]
 
     kept: list[str] = []
     skipped: list[SkippedCommand] = []
     for origin, raw in candidates:
         command = raw.strip()
-        if not command or command.startswith("#"):
+        if not command or command.startswith("#") or command.split()[0] in _SHELL_KEYWORDS:
             continue
         skipped_reason = _skip_reason(command, names)
         if skipped_reason is None:
@@ -560,6 +602,8 @@ def _skip_reason(command: str, names: _Names) -> str | None:
         marker in command for marker in ("$(", "`")
     ):
         return "it needs a shell, which the checks do not start"
+    if any(token == ".." or token.startswith("../") or "/../" in token for token in tokens):
+        return "it reaches outside the project, which a generated project does not have"
     if names.name_pattern.search(command):
         return "it mentions the old project name; rewrite it for the new name"
     return None

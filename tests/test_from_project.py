@@ -612,7 +612,7 @@ def test_a_release_command_in_a_workflow_is_never_kept(tmp_path: Path) -> None:
         {
             "pyproject.toml": '[project]\nname = "release-app"\nversion = "1"\n',
             ".github/workflows/release.yml": (
-                "name: release\njobs:\n  publish:\n    steps:\n"
+                "name: release\non: [push]\njobs:\n  publish:\n    steps:\n"
                 "      - run: uv build\n      - run: uv publish\n      - run: uv self update\n"
                 "      - run: uv run pytest\n"
             ),
@@ -625,3 +625,56 @@ def test_a_release_command_in_a_workflow_is_never_kept(tmp_path: Path) -> None:
     skipped = {item.command: item.reason for item in report.skipped_commands}
     assert "publish" in skipped["uv publish"]
     assert "self" in skipped["uv self update"]
+
+
+def test_only_ci_workflows_are_read_and_outside_paths_are_skipped(tmp_path: Path) -> None:
+    project = _repo(
+        tmp_path / "wf-app",
+        {
+            "pyproject.toml": '[project]\nname = "wf-app"\nversion = "1"\n',
+            ".github/workflows/ci.yml": (
+                "on:\n  pull_request:\njobs:\n  test:\n    steps:\n"
+                "      - run: |\n"
+                "          uv run ruff check \\\n"
+                "            src\n"
+                '          if [ -n "$X" ]; then\n'
+                "            echo yes\n"
+                "          fi\n"
+                "          uv run tool --index ../head/index\n"
+            ),
+            ".github/workflows/nightly.yml": (
+                "on:\n  schedule:\n    - cron: '0 0 * * *'\njobs:\n  slow:\n    steps:\n"
+                "      - run: uv run slow-check --network\n"
+            ),
+        },
+    )
+
+    report = from_project(project, tmp_path / "wf-pack", "wf-app")
+
+    assert report.lifecycle_commands == ("uv run ruff check src",)
+    skipped = {item.command: item.reason for item in report.skipped_commands}
+    assert "outside the project" in skipped["uv run tool --index ../head/index"]
+    assert not any(command.startswith(("if ", "fi")) for command in skipped)
+    assert "uv run slow-check --network" not in skipped
+    assert any("nightly.yml" in item and "not a CI workflow" in item for item in report.warnings)
+
+
+def test_a_file_name_with_template_syntax_is_escaped_and_renders_unchanged(
+    tmp_path: Path,
+) -> None:
+    project = _repo(
+        tmp_path / "fixture-app",
+        {
+            "pyproject.toml": '[project]\nname = "fixture-app"\nversion = "1"\n',
+            "fixture_app/__init__.py": "",
+            "tests/pack/{{ _copier_conf.answers_file }}.jinja": "{{ _copier_answers }}\n",
+        },
+    )
+    dest = tmp_path / "fixture-pack"
+
+    report = from_project(project, dest, "fixture-app")
+
+    assert "tests/pack/{{ _copier_conf.answers_file }}.jinja" not in _left_out(report)
+    project_path = _render(dest, report.pack_id, "other-app", tmp_path)
+    rendered = project_path / "tests" / "pack" / "{{ _copier_conf.answers_file }}.jinja"
+    assert rendered.read_text(encoding="utf-8") == "{{ _copier_answers }}\n"
