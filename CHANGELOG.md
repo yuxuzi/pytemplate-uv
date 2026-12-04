@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+### Added
+
+- `pytemplate pack check DIR [--lifecycle] [--forbid TEXT]... [--json]` checks a template pack and
+  reports every problem, not only the first: manifests, profiles, components, categories and
+  keywords, Copier settings that run code, symbolic links and submodules, lifecycle commands that
+  do not start with `uv`, and a missing license file (a warning). It renders each profile with its
+  default answers and each optional component once, with Copier's unsafe mode off. Exit 0 when
+  there are no errors (warnings are allowed), 1 otherwise.
+- `--lifecycle` also renders each profile and runs its lifecycle commands with only `PATH` and an
+  empty home directory. It runs the pack's code, so it is opt-in.
+- `--forbid TEXT` fails when the text appears in any rendered path or file, such as an old project
+  name after a conversion.
+- Agent-ready warnings for a rendered profile with no `AGENTS.md`, no `CLAUDE.md` that references
+  `AGENTS.md`, or an `AGENTS.md` that does not list the profile's lifecycle commands. They warn and
+  do not fail a pack.
+- `pytemplate.api.check_pack` returns the same `PackReport`, with `PackProblem` and
+  `ProfileReport`, so pytemplate-hub can use one implementation.
+
 ## [3.7.2] — 2026-11-29
 
 3.7.2 fixes a security issue in `skill install --force`.

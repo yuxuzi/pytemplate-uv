@@ -87,7 +87,7 @@ MCP server (D2).
   and running a pack's checks is opt-in because that runs its code.
 - A test checks that every command and option a skill names exists in the CLI.
 
-### U3 `pytemplate pack check` `[ ]`
+### U3 `pytemplate pack check` `[x]`
 
 - `pack check DIR [--lifecycle] [--forbid TEXT]... [--json]` reports every problem, not only
   the first.
@@ -104,7 +104,7 @@ MCP server (D2).
 - Agent-ready: a warning when a rendered profile has no `AGENTS.md`, no `CLAUDE.md` that imports
   it, or an `AGENTS.md` that does not list the profile's lifecycle commands. A warning, not a
   refusal, so packs listed today keep passing; the hub can label packs that pass (§5).
-- `--outdated` (opt-in, reads PyPI): reports each declared dependency whose lower bound is a major
+- `[ ]` `--outdated` (opt-in, reads PyPI): reports each declared dependency whose lower bound is a major
   version or more behind the newest release. Never on by default, so the check stays offline.
 - `pytemplate.api.check_pack` returns the same report, so the hub can use one implementation (§5).
 
