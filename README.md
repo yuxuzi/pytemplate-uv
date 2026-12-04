@@ -59,7 +59,10 @@ Linux, macOS, or Windows.
 - **Components:** `database`, `worker`, `auth-api-key`, `auth-oidc`, `container`, `devcontainer`,
   `release`, and `mcp`. The generator checks combinations and adds what each one requires.
 - **For coding agents:** every project carries an `AGENTS.md`, and `uvx pytemplate-uv@latest skill
-  install` teaches Claude Code and other agents to create projects with your confirmation.
+  install` installs three skills for Claude Code and other agents: `pytemplate` creates a project
+  with your confirmation, `pytemplate-find` finds a pack on the hub, and `pytemplate-author` makes a
+  pack from a project, a template, or scratch
+  ([Make a pack with an agent](https://yuxuzi.github.io/pytemplate-hub/learn/agent/)).
 
 ```bash
 uvx pytemplate-uv@latest create my-api -p fastapi -c database -c auth-oidc -y
@@ -76,12 +79,14 @@ packs. Name a listed pack with `-h` (`--hub`): pytemplate-uv reads the tag, comm
 hub checked, and refuses the pack if anything changed since.
 
 ```bash
+uvx pytemplate-uv@latest search cli typer          # ranked matches from the hub
 uvx pytemplate-uv@latest list-profiles -h yuxuzi/pytemplate-starters@v1.0.0
 uvx pytemplate-uv@latest create my-app -h yuxuzi/pytemplate-starters@v1.0.0 -p cli -y
 ```
 
 For CI and offline use, and for writing your own pack, see
-[Template packs](https://yuxuzi.github.io/pytemplate-hub/learn/packs/).
+[Template packs](https://yuxuzi.github.io/pytemplate-hub/learn/packs/). To check a pack before you
+publish it, run `uvx pytemplate-uv@latest pack check ./my-pack`.
 
 ## Contribute
 
