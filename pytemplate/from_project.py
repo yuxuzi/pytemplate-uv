@@ -44,6 +44,9 @@ ANSWERS_TEMPLATE = "{{ _copier_conf.answers_file }}.jinja"
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _PACKAGE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _DELIMITERS = ("{{", "{%", "{#")
+# A shared project and package name is the package after `from` or `import`, or before `.x`/`:x`.
+_IMPORT_BEFORE = re.compile(r"\b(?:from|import)\s+$")
+_MODULE_AFTER = re.compile(r"[.:][A-Za-z_]")
 # Splits a file name around template delimiters, keeping them, so each can be escaped.
 _DELIMITER_SPLIT = re.compile(r"(\{\{|\{%|\{#)")
 _EXCLUDED_FOLDERS = frozenset(
@@ -63,6 +66,8 @@ _EXCLUDED_FOLDERS = frozenset(
     }
 )
 _COMPILED_SUFFIXES = (".pyc", ".pyo")
+# Tools keep passwords and tokens in these files.
+_CREDENTIAL_FILES = frozenset({".pypirc", ".netrc", ".npmrc"})
 _KEY_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".jks")
 # The default names ssh-keygen gives a private key; the matching `.pub` files are public.
 _SSH_KEY_NAME = re.compile(r"^id_(rsa|dsa|ecdsa|ed25519)(_sk)?$")
@@ -168,9 +173,21 @@ class _Names:
             rf"(?<![A-Za-z0-9_-]){re.escape(project_name)}(?![A-Za-z0-9_-])"
         )
 
-    def variable(self, word: str) -> str:
-        """Return the Copier expression for a matched name."""
-        return "{{ project_name }}" if word == self.project_name else "{{ package_name }}"
+    def variable(self, word: str, text: str = "", start: int = 0, *, python: bool = False) -> str:
+        """Return the Copier expression for a name matched at ``text[start:]``.
+
+        When the project and package share one name (a project called ``widget`` with the package
+        ``widget``), the context decides: Python files, imports, and dotted or ``module:attr``
+        references are the package; anything else, such as prose or ``name =``, is the project.
+        """
+        if word != self.project_name:
+            return "{{ package_name }}"
+        if self.project_name != self.package_name:
+            return "{{ project_name }}"
+        end = start + len(word)
+        if python or _IMPORT_BEFORE.search(text[:start]) or _MODULE_AFTER.match(text, end):
+            return "{{ package_name }}"
+        return "{{ project_name }}"
 
     def path(self, relative: str) -> str:
         """Return a tracked path with its names replaced and any template syntax escaped."""
@@ -181,7 +198,9 @@ class _Names:
                 "".join(
                     f"{{{{ '{piece}' }}}}"
                     if piece in _DELIMITERS
-                    else self.pattern.sub(lambda match: self.variable(match.group(0)), piece)
+                    else self.pattern.sub(
+                        lambda match: self.variable(match.group(0), python=True), piece
+                    )
                     for piece in pieces
                 )
             )
@@ -229,8 +248,10 @@ def _excluded(relative: str) -> str | None:
     """Return why a tracked path is never copied, or None when it may be."""
     parts = relative.split("/")
     name = parts[-1]
-    if name.startswith(".env") and name != ".env.example":
+    if (name.startswith(".env") or name.endswith(".env")) and name != ".env.example":
         return "an environment file, which may hold secrets (only .env.example is copied)"
+    if name in _CREDENTIAL_FILES:
+        return "a credentials file for a package index or host, which is never copied"
     if _SSH_KEY_NAME.match(name):
         return "a possible private SSH key, which is never copied"
     if name.endswith(_KEY_SUFFIXES):
@@ -286,13 +307,15 @@ def _escape(piece: str) -> str:
     return "{% raw %}" + piece + "{% endraw %}"
 
 
-def _render_body(text: str, names: _Names, matches: list[re.Match[str]]) -> str:
+def _render_body(
+    text: str, names: _Names, matches: list[re.Match[str]], *, python: bool = False
+) -> str:
     """Return a file's text with each name replaced by its variable and the rest escaped."""
     pieces: list[str] = []
     cursor = 0
     for match in matches:
         pieces.append(_escape(text[cursor : match.start()]))
-        pieces.append(names.variable(match.group(0)))
+        pieces.append(names.variable(match.group(0), text, match.start(), python=python))
         cursor = match.end()
     pieces.append(_escape(text[cursor:]))
     return "".join(pieces)
@@ -336,7 +359,9 @@ def _copy_one(
     _scan_secrets(relative, text, secrets)
     matches = list(names.pattern.finditer(text))
     templated = bool(matches) or relative.endswith(".jinja")
-    body = _render_body(text, names, matches) if templated else text
+    python = relative.endswith((".py", ".pyi"))
+    body = _render_body(text, names, matches, python=python) if templated else text
+    chosen = [names.variable(m.group(0), text, m.start(), python=python) for m in matches]
     escaped = templated and any(delimiter in text for delimiter in _DELIMITERS)
     path_matches = list(names.pattern.finditer(relative))
     for name in dict.fromkeys((names.project_name, names.package_name)):
@@ -361,8 +386,8 @@ def _copy_one(
         target=copied.target,
         templated=templated,
         replacements=len(matches),
-        project_name_replacements=sum(1 for m in matches if m.group(0) == names.project_name),
-        package_name_replacements=sum(1 for m in matches if m.group(0) != names.project_name),
+        project_name_replacements=chosen.count("{{ project_name }}"),
+        package_name_replacements=chosen.count("{{ package_name }}"),
         escaped=escaped,
         renamed=copied.renamed,
         notebook_outputs_cleared=cleared,

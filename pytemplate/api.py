@@ -72,7 +72,14 @@ from pytemplate.rendering import RenderPlan, RenderRequest, RenderResult, plan, 
 from pytemplate.rendering import validate_request as validate
 from pytemplate.resolution import Resolution, resolve
 from pytemplate.schema import SCHEMAS
-from pytemplate.search import SearchError, SearchReport, SearchResult, search
+from pytemplate.search import (
+    ProfileSummary,
+    SearchError,
+    SearchReport,
+    SearchResult,
+    SourceInfo,
+    search,
+)
 
 __all__ = [
     "PACK_CATEGORIES",
@@ -92,6 +99,7 @@ __all__ = [
     "PackProblem",
     "PackReport",
     "Profile",
+    "ProfileSummary",
     "ProfileReport",
     "ProfileNotFoundError",
     "RenderError",
@@ -102,6 +110,7 @@ __all__ = [
     "Resolution",
     "SearchError",
     "SearchReport",
+    "SourceInfo",
     "SearchResult",
     "SecretFinding",
     "Setting",

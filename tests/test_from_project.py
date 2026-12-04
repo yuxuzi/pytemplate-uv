@@ -311,6 +311,8 @@ def test_untracked_secrets_build_output_and_locks_are_left_out(tmp_path: Path) -
             ".env": "TOKEN=abc\n",
             ".env.example": "TOKEN=\n",
             ".env.production": "TOKEN=abc\n",
+            "deploy/prod.env": "TOKEN=abc\n",
+            ".pypirc": "[pypi]\npassword = x\n",
             "keys/id_rsa": "not a real key\n",
             "keys/id_rsa.pub": "a public key\n",
             "leaky_app/id_generator.py": "",
@@ -329,6 +331,8 @@ def test_untracked_secrets_build_output_and_locks_are_left_out(tmp_path: Path) -
     left_out = _left_out(report)
     assert "environment file" in left_out[".env"]
     assert "environment file" in left_out[".env.production"]
+    assert "environment file" in left_out["deploy/prod.env"]
+    assert "credentials file" in left_out[".pypirc"]
     assert "private SSH key" in left_out["keys/id_rsa"]
     assert "private key or certificate" in left_out["certs/server.pem"]
     assert "private key or certificate" in left_out["certs/server.key"]
@@ -678,3 +682,33 @@ def test_a_file_name_with_template_syntax_is_escaped_and_renders_unchanged(
     project_path = _render(dest, report.pack_id, "other-app", tmp_path)
     rendered = project_path / "tests" / "pack" / "{{ _copier_conf.answers_file }}.jinja"
     assert rendered.read_text(encoding="utf-8") == "{{ _copier_answers }}\n"
+
+
+def test_a_one_word_project_keeps_its_package_and_imports_as_the_package(tmp_path: Path) -> None:
+    project = _repo(
+        tmp_path / "widget",
+        {
+            "pyproject.toml": (
+                '[project]\nname = "widget"\nversion = "1"\n'
+                '[project.scripts]\nwidget = "widget.cli:main"\n'
+            ),
+            "widget/__init__.py": "VALUE = 1\n",
+            "widget/cli.py": "from widget import VALUE\nimport widget\n\n\ndef main() -> int:\n"
+            "    return VALUE + widget.VALUE\n",
+            "README.md": "# widget\n\nRun `widget`, or `import widget` in Python.\n",
+        },
+    )
+    dest = tmp_path / "widget-pack"
+
+    report = from_project(project, dest, "widget")
+    rendered = _render(dest, report.pack_id, "my-widget", tmp_path)
+
+    cli = (rendered / "my_widget" / "cli.py").read_text(encoding="utf-8")
+    assert cli.startswith("from my_widget import VALUE\nimport my_widget\n")
+    assert "my_widget.VALUE" in cli
+    pyproject = (rendered / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'name = "my-widget"' in pyproject
+    assert 'my-widget = "my_widget.cli:main"' in pyproject
+    readme = (rendered / "README.md").read_text(encoding="utf-8")
+    assert readme.startswith("# my-widget\n") and "`import my_widget`" in readme
+    assert report.package_name_replacements and report.project_name_replacements

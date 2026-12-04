@@ -497,7 +497,8 @@ def _tree_problems(root: Path, problems: list[PackProblem]) -> None:
             _error(
                 problems,
                 "symlink",
-                f"The pack contains a symbolic link, which is not allowed: {relative}",
+                f"The pack contains a symbolic link, which is not allowed: {relative}. "
+                "Replace it with a copy of its target.",
                 path=relative,
             )
         elif path.name == ".git" and path.is_file():
@@ -527,6 +528,11 @@ def _dependency_names(profile: Profile, problems: list[PackProblem]) -> tuple[st
     return tuple(names)
 
 
+def _grouped(groups: Mapping[str, tuple[str, ...]]) -> tuple[str, ...]:
+    """Return every requirement in a manifest's dependency groups, such as ``dev``."""
+    return tuple(item for group in groups.values() for item in group)
+
+
 def _outdated_problems(
     profiles: Sequence[Profile],
     components: Sequence[Component],
@@ -539,11 +545,19 @@ def _outdated_problems(
     passes when PyPI cannot be reached.
     """
     sources: list[tuple[str | None, str, tuple[str, ...]]] = [
-        (profile.identifier, f"{profile.template_directory}/profile.toml", profile.dependencies)
+        (
+            profile.identifier,
+            f"{profile.template_directory}/profile.toml",
+            (*profile.dependencies, *_grouped(profile.dependency_groups)),
+        )
         for profile in profiles
     ]
     sources += [
-        (None, f"components/{component.identifier}.toml", component.dependencies)
+        (
+            None,
+            f"components/{component.identifier}.toml",
+            (*component.dependencies, *_grouped(component.dependency_groups)),
+        )
         for component in components
     ]
     lookups: dict[str, str | Exception] = {}
@@ -627,6 +641,21 @@ def _agent_ready(
     return ready
 
 
+def _render_hint(message: str) -> str:
+    """Return what to do about a render failure the pack author can fix, or nothing."""
+    if "is required" in message:
+        return (
+            " Give the question a default in questions.yml: the check renders with default "
+            "answers only."
+        )
+    if "No filter named" in message or "no test named" in message.lower():
+        return (
+            " Copier extensions are refused, so use a built-in Jinja or Ansible filter (lower, "
+            "replace, regex_replace), or a question with a default."
+        )
+    return ""
+
+
 def _forbidden_text(
     project: Path, forbid: Sequence[str], profile_id: str, problems: list[PackProblem]
 ) -> None:
@@ -655,7 +684,8 @@ def _forbidden_text(
                     _error(
                         problems,
                         "forbidden-text",
-                        f"'{text}' appears in the content of {relative}.",
+                        f"'{text}' appears in the content of {relative}. Replace it with a "
+                        "question's variable, or drop this --forbid if the text should stay.",
                         profile=profile_id,
                         path=relative,
                     )
@@ -716,7 +746,9 @@ def _variant(profile: Profile, by_id: Mapping[str, Component], identifier: str) 
             alternatives = [
                 item
                 for item in sorted(component.requires_any)
-                if item in by_id and profile.identifier in by_id[item].compatible_profiles
+                if item in by_id
+                and by_id[item].status != "planned"
+                and profile.identifier in by_id[item].compatible_profiles
             ]
             needed += alternatives[:1]
         for item in needed:
@@ -748,7 +780,12 @@ def _render_profile(
     by_id = {component.identifier: component for component in known_components}
     variants: list[tuple[str, ...]] = [
         (),
-        *(_variant(profile, by_id, item) for item in profile.optional_components),
+        # A planned component cannot be selected yet, so it has no render to check.
+        *(
+            _variant(profile, by_id, item)
+            for item in profile.optional_components
+            if item not in by_id or by_id[item].status != "planned"
+        ),
     ]
     outcomes: list[bool] = []
     agent_ready = False
@@ -771,7 +808,7 @@ def _render_profile(
             _error(
                 problems,
                 "render",
-                f"Rendering {label} failed: {error}",
+                f"Rendering {label} failed: {error}{_render_hint(str(error))}",
                 profile=profile.identifier,
             )
             outcomes.append(False)

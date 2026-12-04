@@ -528,3 +528,31 @@ def test_cli_unreachable_website_exits_one_and_names_the_fallback(
     assert result.exit_code == 1
     assert "git clone --depth 1 https://github.com/yuxuzi/pytemplate-hub" in result.output
     assert "--index pytemplate-hub/index" in result.output
+
+
+def test_a_checked_on_datetime_counts_as_its_day_and_age_is_never_negative(
+    tmp_path: Path,
+) -> None:
+    key = "yuxuzi/background-worker"
+    entry = ENTRIES[key].replace("checked_on = 2026-11-25", "checked_on = 2026-12-05T01:00:00Z")
+    index = _write_entries(tmp_path, {key: entry})
+
+    (result,) = search.search(index=str(index), today=TODAY).results
+
+    assert result.checked_on == dt.date(2026, 12, 5)
+    assert result.age_days == 0
+
+
+def test_cli_a_bad_git_timeout_is_a_refusal_not_a_crash(
+    sources: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PYTEMPLATE_GIT_TIMEOUT", "invalid")
+
+    result = runner.invoke(
+        app, ["search", "--index", "https://mirror.example.com/index.json", "--json"]
+    )
+
+    assert result.exit_code == 1
+    payload = json.loads(result.output)
+    assert payload["ok"] is False
+    assert "PYTEMPLATE_GIT_TIMEOUT" in payload["error"]["message"]

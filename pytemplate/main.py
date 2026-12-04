@@ -69,7 +69,7 @@ from pytemplate.rendering import (
 )
 from pytemplate.resolution import Resolution
 from pytemplate.schema import SCHEMAS
-from pytemplate.search import DEFAULT_LIMIT, SearchError, search
+from pytemplate.search import DEFAULT_LIMIT, search
 from pytemplate.status import project_status
 from pytemplate.suggestions import did_you_mean
 
@@ -80,9 +80,13 @@ app = typer.Typer(
 )
 console = Console()
 err_console = Console(stderr=True, soft_wrap=True)
-skill_app = typer.Typer(help="Install or print the AI agent skill for creating projects.")
+skill_app = typer.Typer(
+    help="Install or print the AI agent skills for creating, finding, and making templates."
+)
 app.add_typer(skill_app, name="skill")
-pack_app = typer.Typer(help="Check a template pack before publishing it.")
+pack_app = typer.Typer(
+    help="Make a template pack (init, from-project) and check it before publishing it."
+)
 app.add_typer(pack_app, name="pack")
 
 # Exit codes are part of the CLI contract: 1 for an invalid request (nothing was written),
@@ -764,7 +768,7 @@ def search_command(
     """
     try:
         report = search(words or [], index=index, category=category, limit=limit)
-    except SearchError as error:
+    except RequestError as error:  # SearchError, or a PackError such as a bad git timeout
         _fail(error, as_json)
     if as_json:
         _echo_json({"ok": True, **report.to_dict()})
