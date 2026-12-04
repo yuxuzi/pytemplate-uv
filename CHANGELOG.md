@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.8.1] — 2026-12-04
+
+### Added
+
+- The `pytemplate`, `pytemplate-find`, and `pytemplate-author` agent skills are published in a
+  top-level `skills/` directory, so skill registries (skills.sh, `gh skill`) that read a release
+  tag find them. No code change.
+
 ## [3.8.0] — 2026-12-04
 
 ### Added
