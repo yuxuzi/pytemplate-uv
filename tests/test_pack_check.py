@@ -283,6 +283,61 @@ def test_lifecycle_runs_each_rendering_through_the_runner(pack: Path) -> None:
     assert report.profiles[0].lifecycle == "passed"
 
 
+def _add_component(root: Path, identifier: str, extra: str = "", status: str = "stable") -> None:
+    """Add an optional component of the fixture profile, with its own module."""
+    _write(
+        root,
+        f"components/{identifier}.toml",
+        f'contract = 1\nid = "{identifier}"\nname = "{identifier}"\n'
+        f'description = "A component."\nversion = "1"\nstatus = "{status}"\n'
+        f'compatible_profiles = ["tool"]\npaths = ["{{package}}/{identifier}.py"]\n{extra}',
+    )
+    _write(root, f"tool/template/{{{{ package_name }}}}/{identifier}.py", "VALUE = 1\n")
+    _edit(root, "questions.yml", "choices: [extra", f"choices: [extra, {identifier}")
+    _edit(
+        root,
+        "tool/profile.toml",
+        'optional_components = ["',
+        f'optional_components = ["{identifier}", "',
+    )
+
+
+def test_lifecycle_skips_a_planned_optional_component(pack: Path) -> None:
+    _add_component(pack, "later", status="planned")
+    _set_lifecycle(pack, 'lifecycle_commands = ["uv sync"]')
+    fake = FakeRunner()
+
+    report = check_pack(pack, lifecycle=True, runner=fake)
+
+    # Defaults and `extra` render; the planned component cannot be selected, so it does not.
+    assert len(fake.calls) == 2
+    assert report.ok, report.problems
+    assert report.profiles[0].lifecycle == "passed"
+
+
+def test_requires_any_renders_with_an_alternative_that_is_not_planned(pack: Path) -> None:
+    # `alpha` sorts first but is planned, so `needy` must render with `beta`.
+    _add_component(pack, "alpha", status="planned")
+    _add_component(pack, "beta")
+    _add_component(pack, "needy", 'requires_any = ["alpha", "beta"]\n')
+    _set_lifecycle(pack, 'lifecycle_commands = ["uv sync"]')
+    modules: list[set[str]] = []
+
+    def record(
+        command: list[str], directory: Path, environment: dict[str, str]
+    ) -> tuple[bool, str]:
+        modules.append({path.stem for path in (directory / "pack_check").glob("*.py")})
+        return True, ""
+
+    report = check_pack(pack, lifecycle=True, runner=record)
+
+    assert report.ok, report.problems
+    # Defaults, then each selectable component with what it needs; never the planned `alpha`.
+    assert any({"needy", "beta"} <= m for m in modules)
+    assert len(modules) == 4
+    assert not any("alpha" in m for m in modules)
+
+
 def test_lifecycle_runs_with_only_path_and_an_empty_home(
     pack: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
