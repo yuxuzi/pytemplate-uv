@@ -14,7 +14,7 @@ from pytemplate.suggestions import did_you_mean
 SKILL_NAME = "pytemplate"
 # Every skill ``skill install`` writes, in order. Adding a skill means adding its name here and
 # its directory under ``pytemplate/skills``.
-SKILLS: tuple[str, ...] = (SKILL_NAME, "pytemplate-find")
+SKILLS: tuple[str, ...] = (SKILL_NAME, "pytemplate-find", "pytemplate-author")
 
 
 class SkillInstallError(RuntimeError):
