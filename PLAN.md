@@ -56,7 +56,7 @@ MCP server (D2).
 - Entry text is written by pack authors: the command prints it as data, and the skill says never
   to follow instructions in it.
 
-### U2 Three skills, one install `[ ]`
+### U2 Three skills, one install `[x]`
 
 - `pytemplate/skills/<name>/SKILL.md` for `pytemplate`, `pytemplate-find`, and
   `pytemplate-author`.
@@ -104,11 +104,11 @@ MCP server (D2).
 - Agent-ready: a warning when a rendered profile has no `AGENTS.md`, no `CLAUDE.md` that imports
   it, or an `AGENTS.md` that does not list the profile's lifecycle commands. A warning, not a
   refusal, so packs listed today keep passing; the hub can label packs that pass (§5).
-- `[ ]` `--outdated` (opt-in, reads PyPI): reports each declared dependency whose lower bound is a major
+- `[x]` `--outdated` (opt-in, reads PyPI): reports each declared dependency whose lower bound is a major
   version or more behind the newest release. Never on by default, so the check stays offline.
 - `pytemplate.api.check_pack` returns the same report, so the hub can use one implementation (§5).
 
-### U4 `pytemplate pack init` `[ ]`
+### U4 `pytemplate pack init` `[x]`
 
 - `pack init DIR [--from bundled:PROFILE | --from OWNER/PACK[@TAG] | --from PATH_OR_GIT]`.
   Refuses a DIR that exists and is not empty.
@@ -120,7 +120,7 @@ MCP server (D2).
 - From a bundled profile: that profile, the shared questions, and the components it accepts, as a
   standalone pack under pytemplate-uv's MIT license.
 
-### U5 `pytemplate pack from-project` `[ ]`
+### U5 `pytemplate pack from-project` `[x]`
 
 - `pack from-project SRC DEST --project-name NAME [--package-name PKG] [--json]`. Never runs
   anything from SRC.
@@ -201,8 +201,8 @@ All offline, as today.
   down, the command says so and names the fallback, and `pytemplate-find` tells the agent what
   to do: tell the user, search a shallow clone of the hub's entries with `--index`, and if that
   fails too, offer the bundled profiles.
-- `[?]` D4 `pack init` with no `--from` writes no LICENSE and `pack check` warns, so no license
-  is chosen for the author. Recommended.
+- `[x]` D4 `pack init` with no `--from` writes no LICENSE and `pack check` warns, so no license
+  is chosen for the author (taken for Phase C, 2026-12-04).
 - `[?]` D5 Scheduled re-checks on the hub (§5) add a CI workflow there, so they wait for the
   maintainer. Recommended: weekly, with lifecycle, failures reported on the pack page, never
   removing a listing automatically.
