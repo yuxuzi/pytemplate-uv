@@ -42,6 +42,7 @@ from pytemplate.cli_options import (
 from pytemplate.configuration import ConfigurationError, load_render_request
 from pytemplate.errors import RenderError, RequestError
 from pytemplate.hub import HubPin, pin_for
+from pytemplate.pack_check import PackReport, check_pack
 from pytemplate.packs import open_catalog
 from pytemplate.picker import choose_components, choose_profile
 from pytemplate.post_create import run_post_steps
@@ -75,6 +76,8 @@ console = Console()
 err_console = Console(stderr=True, soft_wrap=True)
 skill_app = typer.Typer(help="Install or print the AI agent skill for creating projects.")
 app.add_typer(skill_app, name="skill")
+pack_app = typer.Typer(help="Check a template pack before publishing it.")
+app.add_typer(pack_app, name="pack")
 
 # Exit codes are part of the CLI contract: 1 for an invalid request (nothing was written),
 # 2 for a valid request that failed while rendering or writing.
@@ -759,6 +762,70 @@ def skill_install(
         err_console.print(f"[red]Error:[/] {escape(str(error))}")
         raise typer.Exit(code=1) from error
     console.print(f"[green]Installed[/] skill at {target}")
+
+
+def _pack_report_lines(report: PackReport) -> list[str]:
+    """Return the text report: the pack, each profile, then every problem grouped by severity."""
+    lines = [
+        f"Pack {report.pack_id} {report.pack_version} ({report.name}): "
+        f"{len(report.profiles)} profile(s)"
+    ]
+    for profile in report.profiles:
+        lines.append(
+            f"  {profile.id}: lifecycle {profile.lifecycle}, "
+            f"agent-ready {'yes' if profile.agent_ready else 'no'}"
+        )
+    for severity in ("error", "warning"):
+        problems = [problem for problem in report.problems if problem.severity == severity]
+        if not problems:
+            continue
+        lines.append(f"{severity.capitalize()}s ({len(problems)}):")
+        for problem in problems:
+            where = " ".join(part for part in (problem.profile, problem.path) if part is not None)
+            lines.append(f"  [{problem.code}] {where + ': ' if where else ''}{problem.message}")
+    if report.ok:
+        lines.append(f"Passed with {len(report.warnings)} warning(s).")
+    else:
+        lines.append(f"Failed with {len(report.errors)} error(s).")
+    return lines
+
+
+@pack_app.command("check")
+def pack_check_command(
+    directory: Annotated[Path, typer.Argument(help="Template pack directory to check")],
+    lifecycle: Annotated[
+        bool,
+        typer.Option(
+            "--lifecycle",
+            help="Also render each profile and RUN its lifecycle commands (uv ...). This runs "
+            "the pack's code, so use it only on a pack you trust.",
+        ),
+    ] = False,
+    forbid: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--forbid",
+            help="Fail if TEXT appears in any rendered path or file, such as an old project "
+            "name. Repeat for more than one text.",
+        ),
+    ] = None,
+    as_json: JsonOption = False,
+) -> None:
+    """Check a template pack and report every problem (exit 0 when there are no errors).
+
+    Renders each profile with its default answers and each optional component once, under a
+    scratch name, with Copier's unsafe mode off. Warnings do not fail the check.
+    """
+    try:
+        report = check_pack(directory, lifecycle=lifecycle, forbid=tuple(forbid or ()))
+    except RequestError as error:
+        _fail(error, as_json)
+    if as_json:
+        _echo_json({**asdict(report), "ok": report.ok})
+    else:
+        typer.echo("\n".join(_pack_report_lines(report)))
+    if not report.ok:
+        raise typer.Exit(code=EXIT_INVALID)
 
 
 if __name__ == "__main__":
