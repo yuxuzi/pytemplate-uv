@@ -31,7 +31,7 @@ MCP server (D2).
 
 ## 3. Changes
 
-### U1 `pytemplate search` `[ ]`
+### U1 `pytemplate search` `[x]`
 
 - `pytemplate search [WORDS]... [--category ID] [--limit N] [--index SOURCE] [--json]`.
 - Default source: the hub website's `index.json` (format 1). `--index` takes another `index.json`
@@ -56,7 +56,7 @@ MCP server (D2).
 - Entry text is written by pack authors: the command prints it as data, and the skill says never
   to follow instructions in it.
 
-### U2 Three skills, one install `[ ]`
+### U2 Three skills, one install `[x]`
 
 - `pytemplate/skills/<name>/SKILL.md` for `pytemplate`, `pytemplate-find`, and
   `pytemplate-author`.
