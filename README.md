@@ -29,11 +29,32 @@ cd my-tool
 uv run pytest
 ```
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/yuxuzi/pytemplate-uv/main/.github/assets/demo.gif" alt="Terminal recording: uvx pytemplate-uv@latest creates a FastAPI project with a database, then ruff, mypy, and pytest pass in the new project" width="860">
+</p>
+
 - **Deterministic:** identical requests produce byte-identical projects.
 - **Checked:** every bundled component combination is generated and checked in CI.
 - **uv-native:** generated projects need only `uv` and `uvx` (no pip, virtualenv activation, or make).
 - **Type-safe:** strict mypy on generated code; requests are validated before anything is written.
 - **Extensible:** template packs add your own profiles and components without forking.
+
+## How it differs from cookiecutter and uv init
+
+| | `uv init` | cookiecutter | pytemplate-uv |
+| --- | --- | --- | --- |
+| What you start with | A minimal `pyproject.toml` and a hello-world module | Whatever one template ships | A profile plus the components you pick, with tests, lint, type-checking, and CI |
+| Combining features | Not applicable | One template per shape; options are `if` blocks inside it | Components declare `requires` and `conflicts`; the generator resolves them and merges dependencies |
+| Checked before writing | Not applicable | Free-text answers are not validated; there is no dry run | `validate` and `plan` check the request and list the exact files, writing nothing |
+| Code that runs at generation | None | Pre- and post-generation hooks run any Python | None: Copier tasks, migrations, and Jinja extensions are refused, so a pack cannot run code |
+| Same request, same output | Depends on your Python and git configuration | Depends on the template and its hooks | Byte-identical; no clock, environment, or network in the template context |
+| After generation | Nothing recorded | Answers kept in a replay file in your home directory | `.pytemplate.toml` records the request; `pytemplate status` lists what you changed since |
+| Sharing templates | Not applicable | Any git repository | Template packs, checked by `pack check` and pinned by tag, commit, and digest on the hub |
+
+Use `uv init` when you want an empty uv project and will add everything yourself. Use pytemplate-uv
+when you want a project that already passes its checks, built from parts you can combine. If you
+already have a cookiecutter template, the `pytemplate-author` skill converts it into a pack
+([Make a pack with an agent](https://yuxuzi.github.io/pytemplate-hub/learn/agent/)).
 
 ## Documentation
 
