@@ -29,11 +29,32 @@ cd my-tool
 uv run pytest
 ```
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/yuxuzi/pytemplate-uv/main/.github/assets/demo.gif" alt="Terminal demo: pytemplate-uv creates my-tool, then ruff, mypy, and pytest pass in the new project" width="720">
+</p>
+
 - **Deterministic:** identical requests produce byte-identical projects.
 - **Checked:** every bundled component combination is generated and checked in CI.
 - **uv-native:** generated projects need only `uv` and `uvx` (no pip, virtualenv activation, or make).
 - **Type-safe:** strict mypy on generated code; requests are validated before anything is written.
 - **Extensible:** template packs add your own profiles and components without forking.
+
+## How it differs from cookiecutter and `uv init`
+
+| | `uv init` | cookiecutter | pytemplate-uv |
+| --- | --- | --- | --- |
+| What you get | A minimal `pyproject.toml` and a starter module | Whatever one template contains | A profile plus the components you choose, with tests, lint, format, type-check, and CI that pass on the first run |
+| Combining options | Flags for app, package, or library layout | One template per variation, or `{% if %}` blocks inside it | Components declare what they require and conflict with; the generator resolves them and adds the dependencies |
+| Code that runs while generating | None | Pre- and post-generation hooks run any Python | None: Copier runs with `unsafe=False`, and tasks, migrations, and hooks never run |
+| Reproducible | Yes, but there is little to reproduce | Depends on the template and its hooks | Identical requests give byte-identical projects; `plan` previews them and `.pytemplate.toml` records how each was made |
+| Shared templates | None | Any git URL, unpinned unless you give a commit | Packs listed on the hub are pinned to a checked tag, commit, and digest, and refused if anything changed |
+| Tooling in the project | uv | Up to the template | uv and uvx only |
+
+Use `uv init` for a scratch project you will set up yourself. Choose pytemplate-uv when you want
+a project that is already checked, or one shape your team creates again and again, kept as a
+[template pack](https://yuxuzi.github.io/pytemplate-hub/learn/packs/). A cookiecutter or Copier
+template can be converted into a pack:
+[Convert a template](https://yuxuzi.github.io/pytemplate-hub/learn/convert/).
 
 ## Documentation
 
