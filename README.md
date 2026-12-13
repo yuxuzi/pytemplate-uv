@@ -109,6 +109,15 @@ For CI and offline use, and for writing your own pack, see
 [Template packs](https://yuxuzi.github.io/pytemplate-hub/learn/packs/). To check a pack before you
 publish it, run `uvx pytemplate-uv@latest pack check ./my-pack`.
 
+## Learn it by building an app
+
+The book *Python Beyond the Script* (second edition, by the author of pytemplate-uv) grows one
+analytical script into a tested, configured, and deployable application, starting every stage from
+a pytemplate-uv project. Its running example is a template pack you can generate in one command:
+[python-beyond-the-script](https://github.com/yuxuzi/python-beyond-the-script). The book is on
+Amazon in Kindle and paperback editions:
+[find it on Amazon](https://www.amazon.com/s?k=Python+Beyond+the+Script+Leo+Liu).
+
 ## Contribute
 
 ```bash
