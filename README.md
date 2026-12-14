@@ -109,6 +109,16 @@ For CI and offline use, and for writing your own pack, see
 [Template packs](https://yuxuzi.github.io/pytemplate-hub/learn/packs/). To check a pack before you
 publish it, run `uvx pytemplate-uv@latest pack check ./my-pack`.
 
+## Show what you built
+
+Generated a project with pytemplate-uv? I'd like to see it.
+
+- **Share it** in [Discussions](https://github.com/yuxuzi/pytemplate-uv/discussions) — what you built, which profile/components or pack you used, and anything that surprised you. A link is welcome but not required; a sentence is enough.
+- **Star the repo** if it saved you setup time — it's how other Python developers find it.
+- **Tell me where it broke.** If a generated project failed a check, or a pack didn't do what its listing promised, open an issue with the exact command you ran. That is the most useful feedback there is.
+
+Using it at work and can't share details? A star and one line about the shape of the project still helps.
+
 ## Contribute
 
 ```bash
