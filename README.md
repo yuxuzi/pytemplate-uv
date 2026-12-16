@@ -119,6 +119,14 @@ Generated a project with pytemplate-uv? I'd like to see it.
 
 Using it at work and can't share details? A star and one line about the shape of the project still helps.
 
+## Learn it by building an app
+
+The book *Python Beyond the Script* (second edition, by the author of pytemplate-uv) grows one
+analytical script into a tested, configured, and deployable application, starting every stage from
+a pytemplate-uv project. Its running example is a template pack you can generate in one command:
+[python-beyond-the-script](https://github.com/yuxuzi/python-beyond-the-script). The book is
+[on Amazon](https://www.amazon.com/dp/B0HVYJZWWT) in Kindle and paperback editions.
+
 ## Contribute
 
 ```bash
