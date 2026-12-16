@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- The `pytemplate` agent skill runs `uvx pytemplate-uv@latest`, like the other skills and the
+  README, so an agent never uses an older version that `uvx` has cached.
+
 ## [3.8.1] — 2026-12-04
 
 ### Added

@@ -112,7 +112,7 @@ def test_skill_mentions_every_optional_component() -> None:
 
 
 def test_skill_only_references_existing_cli_commands() -> None:
-    commands = set(re.findall(r"uvx pytemplate-uv ([a-z][a-z-]+)", skill_text()))
+    commands = set(re.findall(r"uvx pytemplate-uv@latest ([a-z][a-z-]+)", skill_text()))
 
     assert {
         "list-profiles",

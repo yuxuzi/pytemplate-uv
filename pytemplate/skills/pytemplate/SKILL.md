@@ -10,13 +10,13 @@ strict type-check, and test commands from the first commit. Your job is to turn 
 into a validated render request, get the user's confirmation, render the project, and prove that
 it works. Never hand-write a scaffold that the generator can produce.
 
-Run every command through `uvx pytemplate-uv …`, so nothing has to be installed. If the user
+Run every command through `uvx pytemplate-uv@latest …`, so nothing has to be installed. If the user
 already has the `pytemplate` command, you can use that instead.
 
 ## 1. Check the tool
 
 ```bash
-uvx pytemplate-uv --version
+uvx pytemplate-uv@latest --version
 ```
 
 If `uvx` is missing, ask the user to install uv (https://docs.astral.sh/uv/) and stop.
@@ -24,10 +24,10 @@ If `uvx` is missing, ask the user to install uv (https://docs.astral.sh/uv/) and
 ## 2. Discover what is available
 
 ```bash
-uvx pytemplate-uv list-profiles --json
-uvx pytemplate-uv describe-profile fastapi --json
-uvx pytemplate-uv list-components --json
-uvx pytemplate-uv describe-component database --json
+uvx pytemplate-uv@latest list-profiles --json
+uvx pytemplate-uv@latest describe-profile fastapi --json
+uvx pytemplate-uv@latest list-components --json
+uvx pytemplate-uv@latest describe-component database --json
 ```
 
 Use the JSON output, not guesses:
@@ -115,7 +115,7 @@ Then preview it; this validates everything, including the template's answer chec
 nothing:
 
 ```bash
-uvx pytemplate-uv plan market-data-api.request.toml --json
+uvx pytemplate-uv@latest plan market-data-api.request.toml --json
 ```
 
 Exit code 1 means the request is invalid: read `error.message`, which says how to fix it, and
@@ -126,7 +126,7 @@ target path, then wait for explicit confirmation before creating anything.**
 ## 6. Create the project
 
 ```bash
-uvx pytemplate-uv create-from-config market-data-api.request.toml
+uvx pytemplate-uv@latest create-from-config market-data-api.request.toml
 ```
 
 For a pack listed on the hub, create directly from the `-h owner/pack@tag` that `pytemplate-find` gave, with `-p` and `-y`:
@@ -156,7 +156,7 @@ name): `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy <pack
 results. If something fails, show the output; do not hide or
 "fix" it by weakening checks. Finish by pointing the user to the generated `README.md` and
 `AGENTS.md` (`CLAUDE.md` imports it), and suggest committing the initial project (`git add -A && git commit`). To see later whether
-generated files were edited, run `uvx pytemplate-uv status <project>` (read-only, accepts `--json`).
+generated files were edited, run `uvx pytemplate-uv@latest status <project>` (read-only, accepts `--json`).
 
 ## Rules
 
