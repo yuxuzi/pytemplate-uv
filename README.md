@@ -109,14 +109,23 @@ For CI and offline use, and for writing your own pack, see
 [Template packs](https://yuxuzi.github.io/pytemplate-hub/learn/packs/). To check a pack before you
 publish it, run `uvx pytemplate-uv@latest pack check ./my-pack`.
 
+## Show what you built
+
+Generated a project with pytemplate-uv? I'd like to see it.
+
+- **Share it** in [Discussions](https://github.com/yuxuzi/pytemplate-uv/discussions) — what you built, which profile/components or pack you used, and anything that surprised you. A link is welcome but not required; a sentence is enough.
+- **Star the repo** if it saved you setup time — it's how other Python developers find it.
+- **Tell me where it broke.** If a generated project failed a check, or a pack didn't do what its listing promised, open an issue with the exact command you ran. That is the most useful feedback there is.
+
+Using it at work and can't share details? A star and one line about the shape of the project still helps.
+
 ## Learn it by building an app
 
 The book *Python Beyond the Script* (second edition, by the author of pytemplate-uv) grows one
 analytical script into a tested, configured, and deployable application, starting every stage from
 a pytemplate-uv project. Its running example is a template pack you can generate in one command:
-[python-beyond-the-script](https://github.com/yuxuzi/python-beyond-the-script). The book is on
-Amazon in Kindle and paperback editions:
-[find it on Amazon](https://www.amazon.com/s?k=Python+Beyond+the+Script+Leo+Liu).
+[python-beyond-the-script](https://github.com/yuxuzi/python-beyond-the-script). The book is
+[on Amazon](https://www.amazon.com/dp/B0HVYJZWWT) in Kindle and paperback editions.
 
 ## Contribute
 
