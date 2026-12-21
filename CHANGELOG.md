@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+### Added
+
+- `pytemplate pack check` scans each rendered project's AI-tool configuration (`.claude/`,
+  `.mcp.json`, `.cursor/`, `.vscode/`, `.gemini/settings.json`, `.codex/config.toml`) and
+  reports hooks and command-running settings (including VS Code tasks that run on folder open),
+  broad or bypassing permissions (including VS Code auto-approval), MCP servers that do
+  not start with `uv` or `uvx`, and literal secrets in MCP environments. Hooks and permissions
+  are errors; the rest are warnings. The same scan is available as `pytemplate.api.scan_agent_config`.
+  The idea comes from ECC's AgentShield (https://github.com/affaan-m/ecc, MIT); the rules are
+  reimplemented with the standard library.
+- `create` and `create-from-config` with a template pack print each agent-config finding as a
+  warning on stderr, and `--json` output carries an `agent_config` list. The project is still
+  written: the warnings inform, and `pack check` is the gate.
+
 ### Changed
 
 - The `pytemplate` agent skill runs `uvx pytemplate-uv@latest`, like the other skills and the
