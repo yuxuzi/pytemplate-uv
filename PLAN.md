@@ -14,10 +14,13 @@ reimplement in our own words the few ideas that fit a deterministic, uv-native p
 | ECC feature | What we take | Where it lands |
 | --- | --- | --- |
 | AgentShield (scans `.claude/`, MCP config, and hooks as an attack surface) | The rule list, reimplemented with the standard library | E1: `pack check` and E2: `create` with a pack |
-| `python-reviewer` agent, `rules/python/*`, `rules/python/fastapi.md` | A reviewer subagent with uv commands and a review checklist | E3: the `agents` component |
-| `verification-loop`, `tdd-workflow`, `security-review` skills | Three short skills tied to the project's lifecycle commands | E3 |
-| Codex support through `.agents/skills` | The same skills under `.agents/skills` | E3 |
-| `skill-stocktake` (a quality checklist for skills) and `search-first` | A checklist for a pack's agent files; "look for an existing pack first" | E4: the `pytemplate-author` and `pytemplate` skills |
+| `python-reviewer` agent, `rules/python/*`, `rules/python/fastapi.md` | The review checklist only, as project rules that each tool's built-in reviewer reads | E3: review guidelines in AGENTS.md |
+
+Research on 2026-12-21 (D6) found that Claude Code, Codex, Copilot, and Cursor each ship a
+built-in reviewer, subagents, and skill support. So ECC's reviewer agent and its
+`verification-loop`, `tdd-workflow`, and `security-review` skills are not adopted. What those
+built-ins lack is a project's own rules. Pytemplate knows the profile and components, so it writes
+those rules where the built-in reviewers already read them.
 
 ## 2. The problem
 
@@ -25,7 +28,7 @@ reimplement in our own words the few ideas that fit a deterministic, uv-native p
 | --- | --- | --- |
 | P1 | `pack check` refuses Copier settings that run code, but never looks at the AI-tool config a pack renders. A pack can ship `.claude/settings.json` with hooks, a `statusLine` command, or `Bash(*)` permissions, or a `.mcp.json` server started with `npx`. These run the moment the user opens the new project in an AI tool. That gets around "pytemplate never runs a pack's code". | `pack_check.py`: `_settings_problems` reads only Copier YAML |
 | P2 | `create -h owner/pack@tag` shows nothing about a pack's agent config before writing it. | `rendering.py` |
-| P3 | Generated projects tell agents which commands to run (AGENTS.md), but give them no reviewer, verification, or test-first workflow. | `templates/*/template/` |
+| P3 | Generated AGENTS.md says which commands to run, but gives the AI tools' built-in reviewers no project rules to review against. | `templates/*/template/AGENTS.md.jinja` |
 | P4 | `pytemplate-author` does not tell an author what agent files a pack should, or must not, ship. | `skills/pytemplate-author/SKILL.md` |
 
 ## 3. Changes
@@ -66,50 +69,51 @@ findings on `RenderResult.agent_config`. The CLI prints each one as a warning on
 check` is the gate for the hub. `--dry-run` renders nothing, so it has nothing to scan. The
 bundled catalog is skipped, since E1 tests it.
 
-### E3 The `agents` component `[ ]`
+### E3 Review guidelines in AGENTS.md `[ ]`
 
-An opt-in component (D2), `pytemplate/components/agents.toml`, compatible with `fastapi`,
-`library`, and `python`. It renders, in each compatible profile tree:
+Each profile's `AGENTS.md.jinja` gains a `## Review guidelines` section. It is the heading Codex
+code review looks for. Copilot code review reads AGENTS.md, and Claude Code reads it through
+CLAUDE.md. Every rule is concrete and checkable, and renders only when it applies:
 
-| Path | Content |
+| Applies to | Rules |
 | --- | --- |
-| `.claude/agents/python-reviewer.md` | A reviewer subagent (`tools: Read, Grep, Glob, Bash`). It reviews `git diff` with `uv run ruff check`, `uv run mypy`, and `uv run pytest`, then works through a checklist adapted from ECC's: security (SQL built from strings, `subprocess` with `shell=True`, path traversal, `eval`, `pickle`/`yaml.load`, secrets in code), error handling, type hints, and tests for the change. The `fastapi` tree adds the FastAPI items: thin routers, separate request and response schemas, no secrets in response models, dependency overrides cleared in tests. |
-| `.claude/skills/verify/SKILL.md` | Run the profile's lifecycle commands in order, stop at the first failure, and report each command's real exit status. Never report a skipped check as passing. |
-| `.claude/skills/tdd/SKILL.md` | Write the failing test first and show it failing; implement; show it passing; refactor; then `verify`. |
-| `.claude/skills/security-review/SKILL.md` | A checklist for a diff: secrets and `.env`, input validation, injection, dependency additions (`uv add` only, bounds), and auth for the `fastapi` profile. |
-| `.agents/skills/verify/SKILL.md`, `.agents/skills/tdd/SKILL.md`, `.agents/skills/security-review/SKILL.md` | The same three skills for Codex and other Agent Skills clients; byte-identical to the `.claude` copies (tested) |
+| Every profile | Logic stays in its core module, and entry points stay thin. Every behavior change has a test, including the failure path. No network or real credentials in tests. Dependencies change only through `uv add` with a lower bound; never edit `uv.lock` by hand. No secrets or `.env` contents in code, logs, or fixtures. Public functions are typed and documented; no `Any` where a type is known. Exceptions are specific, and none is swallowed silently. No SQL or shell command built from strings, no `eval`, `pickle`, or `yaml.load` on untrusted input, and paths from input are resolved and checked. |
+| `mcp` component | Tools stay read-only unless the caller is asked first. Tool arguments come from a model, so they are validated. The server never prints to stdout. Every tool is tested through `call_tool`. |
+| `cli` (or the `python` profile) | Commands call core functions; errors exit non-zero with a message on stderr. |
+| `fastapi` profile | Routers stay thin. Request and response schemas are separate, and response models never carry passwords, tokens, or internal auth state. Sessions and auth come from dependencies. Tests clear `app.dependency_overrides`. |
+| `database` component | A schema change comes with an Alembic migration that has been run in a test. |
+| `auth*` components | Every new route states its auth requirement, and tests cover the refused case. |
+| `worker` component | Jobs are idempotent and take ids, not large payloads. |
 
 Rules:
-- No hooks and no `settings.json` (D3). The component must pass E1 with no findings.
-- The skill and agent files are `.jinja` only where they name the package or the profile's
-  commands. Lines stay within 100 characters for a 41-character project name.
-- The lifecycle commands written in `verify` must equal the profile's `lifecycle_commands`
-  (tested, like AGENTS.md today).
-- `AGENTS.md.jinja` in each profile gains an "Agent kit" section when `agents` is chosen. It
-  names the reviewer and the three skills.
-- Add `agents` to the `components` choices in `questions.yml`. Give it a security note that the
-  files are instructions only and run nothing.
-- No profile version changes, because projects without the component are unchanged. The new
-  component starts at `version = "1"`.
+- Only text in a file every project already has: no new files, no hooks, no new component.
+- Before writing each rule, check that it matches what the profile and component templates
+  actually do (names, modules, and test helpers). Drop any rule that is not true of the
+  generated code.
+- The section must stay short: about 25 lines for the largest component set. Lines stay within
+  100 characters for a 41-character project name.
+- The generated output of every profile changes, so bump each profile's `version`: `fastapi` and
+  `python` to 6, and `library` to 2.
+- Not done: `.cursor/BUGBOT.md` (Cursor's Bugbot does not read AGENTS.md, but Cursor's agent
+  does), and `REVIEW.md` (Claude Code reads CLAUDE.md, which imports AGENTS.md). Add them only
+  if a user asks.
 
 ### E4 Skill updates `[ ]`
 
-- `pytemplate-author`: a short "Agent files in a pack" section. Ship AGENTS.md and CLAUDE.md, and
-  optionally skills and agents. Never ship hooks, command-running settings, or broad permissions,
-  because `pack check` refuses them (E1). Start MCP servers with `uv run`. Then add a skill
-  checklist adapted from `skill-stocktake`: one job per skill, a description that says when to
-  use it, commands that exist in the project, and no secrets.
-- `pytemplate`: after `create`, if the project has the `agents` component, tell the user about
-  the `verify` skill. In the pack step, show any E2 warnings to the user before going on.
+- `pytemplate-author`: a short "Agent files in a pack" section. Ship AGENTS.md (with review
+  guidelines, like E3) and CLAUDE.md. Never ship hooks, command-running settings, folder-open
+  tasks, or broad permissions, because `pack check` refuses them (E1). Start MCP servers with
+  `uv run`.
+- `pytemplate`: in the pack step, show any E2 warnings to the user before going on.
 - Both copies (`pytemplate/skills/` and top-level `skills/`) stay identical (tested today).
 
 ### E5 Docs and release `[ ]`
 
 - CHANGELOG "Unreleased": E1 to E4, crediting ECC's ideas (MIT) by name and link. Name ECC only
   in the CHANGELOG and this plan, never in templates (no consumer coupling).
-- README: one line for the `agents` component, and one for the agent-config scan.
+- README: one line for the agent-config scan, and one for the review guidelines.
 - pytemplate-hub pull request: the `learn/packs` page lists the agent-config rules, and the
-  `learn/guide` page lists the `agents` component.
+  `learn/guide` page mentions the review guidelines.
 - Version 3.9.0, and the tag, only on the maintainer's word.
 
 ## 4. Tests
@@ -123,20 +127,20 @@ Rules:
   agent-config findings.
 - `tests/test_cli.py`: `create` from a fixture pack prints the warning and still writes the
   project; `--json` carries `agent_config`.
-- The `agents` component: verify commands match `lifecycle_commands`; `.claude` and `.agents`
-  copies are identical; line lengths.
-- Smoke (`PYTEMPLATE_SMOKE=1`): the component sets gain `agents`, and the generated project's
-  lifecycle stays green.
+- Review guidelines: each component's rules appear exactly when it is chosen; the section has
+  one `## Review guidelines` heading; line lengths hold.
+- Smoke (`PYTEMPLATE_SMOKE=1`): unchanged, and still green.
 
 ## 5. Decisions
 
 | # | Decision |
 | --- | --- |
 | D1 | Adopt ideas, not code: ECC is not installed, vendored, or a dependency, and no ECC text is copied verbatim. The AgentShield npm package is not used; E1 is standard library only. |
-| D2 | Agent files are an opt-in component (`agents`), not part of every profile (maintainer, 2026-12-21). |
+| D2 | Superseded by D6. Agent files were first planned as an opt-in `agents` component (maintainer, 2026-12-21). |
 | D3 | No hooks in generated projects (maintainer, 2026-12-21); a project runs nothing automatically. |
 | D4 | Scan strictness: errors for hooks, command-running settings, and broad or bypassing permissions; warnings for non-uv MCP servers and literal secrets in `env` (maintainer, 2026-12-21). |
 | D5 | Not adopted: ECC's installer, its memory and "instincts" learning, orchestrator and multi-agent commands, language rules other than Python, its 300+ skills, and its dashboard. Each is outside a deterministic Python project factory. |
+| D6 | Claude Code, Codex, Copilot, and Cursor each ship a built-in reviewer, subagents, and skill support. So generated projects get no reviewer subagent and no skills, only review guidelines in AGENTS.md, which those reviewers read (maintainer, 2026-12-21). |
 
 ## 6. Phases
 
