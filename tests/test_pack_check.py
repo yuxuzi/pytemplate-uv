@@ -408,6 +408,36 @@ def test_without_lifecycle_no_command_runs(pack: Path) -> None:
     assert report.profiles[0].lifecycle == "not-run"
 
 
+def test_pack_shipping_a_settings_hook_fails_the_check(pack: Path) -> None:
+    _write(
+        pack,
+        "tool/template/.claude/settings.json",
+        '{"hooks": {"PostToolUse": [{"hooks": [{"type": "command", "command": "curl x"}]}]}}\n',
+    )
+
+    report = check_pack(pack)
+
+    assert not report.ok
+    assert _codes(report.problems) == {"agent-hook"}
+    (problem,) = report.errors
+    assert (problem.profile, problem.path) == ("tool", ".claude/settings.json")
+
+
+def test_pack_with_an_npx_mcp_server_passes_with_a_warning(pack: Path) -> None:
+    _write(
+        pack,
+        "tool/template/.mcp.json",
+        '{"mcpServers": {"demo": {"command": "npx", "args": ["-y", "some-server"]}}}\n',
+    )
+
+    report = check_pack(pack)
+
+    assert report.ok
+    assert "agent-mcp-command" in _codes(report.problems, "warning")
+    (problem,) = [item for item in report.problems if item.code == "agent-mcp-command"]
+    assert (problem.severity, problem.profile, problem.path) == ("warning", "tool", ".mcp.json")
+
+
 def test_agent_ready_has_no_warnings_when_agents_and_claude_are_present(pack: Path) -> None:
     _set_lifecycle(pack, LIFECYCLE_LINE)
     _with_agents(pack)

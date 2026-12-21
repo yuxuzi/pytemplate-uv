@@ -27,6 +27,10 @@ project_name, package_name=None)`` turns a git project into a one-profile pack a
 ``check_pack(..., latest_version=pypi_latest_version)`` adds the opt-in dependency-floor warnings,
 which read PyPI; without it nothing is read.
 
+``scan_agent_config(project)`` returns the ``AgentConfigFinding`` items of a rendered project's
+AI-tool configuration (commands that run, broad permissions, MCP servers). ``render`` reports the
+same findings for a template pack on ``RenderResult.agent_config``. Nothing is executed.
+
 Errors: catch `RequestError` for an invalid request (nothing was written); it covers
 `ConfigurationError`, `ManifestError`, `PackError`, and the profile and component errors, which are
 also `ValueError` for compatibility. Any other `RenderError` means rendering or writing failed.
@@ -34,6 +38,7 @@ also `ValueError` for compatibility. Any other `RenderError` means rendering or 
 
 from __future__ import annotations
 
+from pytemplate.agent_config import AgentConfigFinding, scan_agent_config
 from pytemplate.configuration import ConfigurationError
 from pytemplate.configuration import load_render_request as load_request
 from pytemplate.errors import PackError, RenderError, RequestError
@@ -89,6 +94,7 @@ __all__ = [
     "ComponentCompatibilityError",
     "ComponentNotFoundError",
     "ConfigurationError",
+    "AgentConfigFinding",
     "CopiedFile",
     "FromProjectReport",
     "InitReport",
@@ -126,6 +132,7 @@ __all__ = [
     "pypi_latest_version",
     "read_pack_manifest",
     "report_lines",
+    "scan_agent_config",
     "plan",
     "render",
     "resolve",

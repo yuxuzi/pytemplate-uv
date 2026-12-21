@@ -45,14 +45,16 @@ runs the scan on every rendered profile (next to `_agent_ready`), and records ea
 `PackProblem` with the profile id.
 
 Files scanned, where present: `.claude/settings.json`, `.claude/settings.local.json`, `.mcp.json`,
-`.cursor/mcp.json`, `.cursor/hooks.json`, `.vscode/mcp.json`, `.gemini/settings.json`, and
-`.codex/config.toml`.
+`.cursor/mcp.json`, `.cursor/hooks.json`, `.vscode/mcp.json`, `.vscode/settings.json`,
+`.vscode/tasks.json`, `.gemini/settings.json`, and `.codex/config.toml`. VS Code files may hold
+`//` and `/* */` comments and trailing commas; they are stripped before parsing, and a file that is
+still invalid is an `agent-config` error.
 
 | Code | Severity | Finding |
 | --- | --- | --- |
 | `agent-config` | error | A scanned file is not valid JSON or TOML |
-| `agent-hook` | error | Anything that runs a command when the AI tool runs: a `hooks` key (Claude, Gemini), `.cursor/hooks.json`, and in Claude settings `statusLine`, `apiKeyHelper`, `awsAuthRefresh`, `awsCredentialExport`, or `otelHeadersHelper`; in Codex config, `notify` |
-| `agent-permission` | error | A broad allow rule in `permissions.allow`: a bare `Bash`, `Write`, `Edit`, `WebFetch`, or `*`, or `Bash(*)` and `Bash(:*)`. Also `permissions.defaultMode = "bypassPermissions"`, `enableAllProjectMcpServers = true`, Codex `sandbox_mode = "danger-full-access"`, and Codex `approval_policy = "never"` |
+| `agent-hook` | error | Anything that runs a command when the AI tool runs: a `hooks` key (Claude, Gemini), `.cursor/hooks.json`, and in Claude settings `statusLine`, `apiKeyHelper`, `awsAuthRefresh`, `awsCredentialExport`, or `otelHeadersHelper`; in Codex config, `notify`; in `.vscode/tasks.json`, a task whose `runOptions.runOn` is `folderOpen` |
+| `agent-permission` | error | A broad allow rule in `permissions.allow`: a bare `Bash`, `Write`, `Edit`, `WebFetch`, or `*`, or `Bash(*)` and `Bash(:*)`. Also `permissions.defaultMode = "bypassPermissions"`, `enableAllProjectMcpServers = true`, Codex `sandbox_mode = "danger-full-access"`, Codex `approval_policy = "never"`, and in `.vscode/settings.json`, `chat.tools.autoApprove`, `chat.tools.global.autoApprove`, or a `chat.tools.*`/`chat.agent.*` key ending in `autoApprove` that is true or a non-empty object or list |
 | `agent-mcp-command` | warning | An MCP server whose `command` is not `uv` or `uvx`, or a remote server (`url`) |
 | `agent-mcp-secret` | warning | An MCP server `env` (Codex: `env`) with a non-empty literal value whose key contains `TOKEN`, `KEY`, `SECRET`, or `PASSWORD` |
 
