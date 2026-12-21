@@ -281,6 +281,20 @@ def _vscode_tasks(relative: str, data: dict[str, Any], findings: list[AgentConfi
             )
 
 
+def _approves(value: object) -> bool:
+    """Whether an auto-approve setting approves anything.
+
+    A map such as ``chat.tools.terminal.autoApprove`` pairs commands with true (approve) or
+    false (always ask), so only an entry that approves counts.
+    """
+    if isinstance(value, dict):
+        return any(
+            entry is True or (isinstance(entry, dict) and entry.get("approve") is True)
+            for entry in value.values()
+        )
+    return value is True or (isinstance(value, list) and bool(value))
+
+
 def _vscode_settings(
     relative: str, data: dict[str, Any], findings: list[AgentConfigFinding]
 ) -> None:
@@ -288,7 +302,7 @@ def _vscode_settings(
         auto_approve = key in _VSCODE_AUTO_APPROVE or (
             key.startswith(("chat.tools.", "chat.agent.")) and key.endswith("autoApprove")
         )
-        if auto_approve and (value is True or (isinstance(value, (dict, list)) and value)):
+        if auto_approve and _approves(value):
             _add(
                 findings,
                 "agent-permission",

@@ -345,6 +345,7 @@ def test_vscode_auto_approve_that_is_false_or_empty_is_clean(tmp_path: Path) -> 
         tmp_path,
         ".vscode/settings.json",
         '{"chat.tools.autoApprove": false, "chat.tools.terminal.autoApprove": {},'
+        ' "chat.tools.edits.autoApprove": {"rm": false, "/^git push/": {"approve": false}},'
         ' "chat.agent.enabled": true}',
     )
 
