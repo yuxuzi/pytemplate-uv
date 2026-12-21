@@ -141,6 +141,7 @@ Rules:
 | D4 | Scan strictness: errors for hooks, command-running settings, and broad or bypassing permissions; warnings for non-uv MCP servers and literal secrets in `env` (maintainer, 2026-12-21). |
 | D5 | Not adopted: ECC's installer, its memory and "instincts" learning, orchestrator and multi-agent commands, language rules other than Python, its 300+ skills, and its dashboard. Each is outside a deterministic Python project factory. |
 | D6 | Claude Code, Codex, Copilot, and Cursor each ship a built-in reviewer, subagents, and skill support. So generated projects get no reviewer subagent and no skills, only review guidelines in AGENTS.md, which those reviewers read (maintainer, 2026-12-21). |
+| D7 | Adopt an ECC feature only when it adds significant value over what the AI tools already do by default (maintainer, 2026-12-21). Checked and dropped on that rule: reviewer and other subagents, workflow skills (verify, TDD, security review), hooks such as format-on-edit and dangerous-command guards (the tools' permission prompts cover them), memory and session handoffs, learned "instincts", and context-compaction helpers (the tools have memory and compaction). Kept: the agent-config scan (E1, E2), because no tool checks a template's config before the project is opened, and project review rules (E3), because only pytemplate knows the chosen components. |
 
 ## 6. Phases
 
