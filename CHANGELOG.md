@@ -24,6 +24,11 @@ All notable changes to this project are documented here. The format follows
 
 - The `pytemplate` agent skill runs `uvx pytemplate-uv@latest`, like the other skills and the
   README, so an agent never uses an older version that `uvx` has cached.
+- Generated `AGENTS.md` has a `## Review guidelines` section with project rules for AI code
+  reviewers: Codex, Copilot, and Claude Code read it. Rules are added per profile and component,
+  and only for components a project chose. The review checklist ideas come from
+  [ECC](https://github.com/affaan-m/ecc) (MIT). The profile versions are now `fastapi` 6,
+  `python` 6, and `library` 2.
 
 ## [3.8.1] — 2026-12-04
 

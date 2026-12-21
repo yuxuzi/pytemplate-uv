@@ -25,11 +25,13 @@ PROFILES = ("python", "library", "fastapi")
 SOURCE_ROOT = Path(__file__).parent.parent / "pytemplate"
 
 
-def _render(profile: str, output_dir: Path, **kwargs: object) -> Path:
+def _render(
+    profile: str, output_dir: Path, *, project_name: str = "market-data-api", **kwargs: object
+) -> Path:
     result = render(
         RenderRequest(
             profile_id=profile,
-            project_name="market-data-api",
+            project_name=project_name,
             output_dir=output_dir,
             no_input=True,
             **kwargs,
@@ -92,6 +94,75 @@ def test_generated_agent_guidance_is_profile_aware(profile: str, tmp_path: Path)
     assert "SECRET_KEY" not in guidance
     assert "replace-this-before-production" not in guidance
     assert len(guidance.splitlines()) <= 80
+
+
+# One distinctive bullet per component that adds review guidelines.
+REVIEW_MARKERS = {
+    "auth": "Every new route states its auth requirement",
+    "cli": "Commands call `core` for their logic",
+    "database": "A schema change comes with an Alembic migration",
+    "mcp": "Tools stay read-only unless the caller is asked first",
+    "worker": "Background jobs take ids or small arguments",
+}
+REVIEW_COMPONENTS = {
+    "fastapi": ("auth", "database", "worker"),
+    "python": ("cli", "mcp"),
+    "library": ("mcp",),
+}
+REVIEW_CASES = [
+    ("fastapi", (), frozenset()),
+    (
+        "fastapi",
+        ("auth", "auth-api-key", "database", "worker"),
+        frozenset(REVIEW_COMPONENTS["fastapi"]),
+    ),
+    ("fastapi", ("worker",), frozenset({"worker"})),
+    ("python", (), frozenset({"cli"})),
+    ("python", ("mcp",), frozenset({"cli", "mcp"})),
+    ("library", (), frozenset()),
+    ("library", ("mcp",), frozenset({"mcp"})),
+]
+
+
+def _review_section(guidance: str) -> list[str]:
+    """Return the `## Review guidelines` section, heading included, as lines."""
+    lines = guidance.splitlines()
+    start = lines.index("## Review guidelines")
+    end = next(
+        (index for index in range(start + 1, len(lines)) if lines[index].startswith("## ")),
+        len(lines),
+    )
+    return lines[start:end]
+
+
+@pytest.mark.parametrize(("profile", "components", "chosen"), REVIEW_CASES)
+def test_review_guidelines_render_for_chosen_components_only(
+    profile: str, components: tuple[str, ...], chosen: frozenset[str], tmp_path: Path
+) -> None:
+    project = _render(profile, tmp_path, components=components)
+    guidance = (project / "AGENTS.md").read_text(encoding="utf-8")
+    section = "\n".join(_review_section(guidance))
+
+    assert guidance.count("\n## Review guidelines\n") == 1
+    assert "Every behavior change has a test, including the failure path." in section
+    for component in REVIEW_COMPONENTS[profile]:
+        assert (REVIEW_MARKERS[component] in section) == (component in chosen), component
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_review_guidelines_fit_a_41_character_project_name(profile: str, tmp_path: Path) -> None:
+    name = "market-data-analytics-service-prototype-x"
+    assert len(name) == 41
+    components = {
+        "fastapi": ("auth", "auth-api-key", "database", "worker"),
+        "python": ("mcp",),
+        "library": ("mcp",),
+    }[profile]
+    project = _render(profile, tmp_path, project_name=name, components=components)
+    section = _review_section((project / "AGENTS.md").read_text(encoding="utf-8"))
+
+    assert len(section) <= 25
+    assert [len(line) for line in section if len(line) > 100] == []
 
 
 @pytest.mark.parametrize("profile", PROFILES)

@@ -52,6 +52,28 @@ Imports point inward: `api` -> `application` -> `domain`; `infrastructure` imple
 - Use the `client`, `anonymous`, and `container` fixtures; tests must not touch a shared database, the network, or real credentials.
 - Before reporting work as done, run the test, lint, format, and type-check commands above and report the real results.
 
+## Review guidelines
+
+- Logic stays in `domain/` and `application/`; routers stay thin.
+- Every behavior change has a test, including the failure path.
+- No network or real credentials in tests.
+- Dependencies change only through `uv add`, with a lower bound; never edit `uv.lock` by hand.
+- No secrets or `.env` contents in code, logs, or fixtures.
+- Public functions are typed and documented; no `Any` where the type is known.
+- No exception is swallowed silently: log it or re-raise it.
+- No SQL or shell command built from strings; no `eval`, `pickle`, or untrusted `yaml.load`.
+- Request and response schemas stay separate; responses never carry passwords, tokens, or keys.
+- Sessions and auth come from dependencies, never from a handler.
+{%- if 'database' in components %}
+- A schema change comes with an Alembic migration, which the `migrated` test fixture runs.
+{%- endif %}
+{%- if 'auth' in components %}
+- Every new route states its auth requirement in `bootstrap/app.py`; tests cover 401 and 403.
+{%- endif %}
+{%- if 'worker' in components %}
+- Background jobs take ids or small arguments, never large payloads, and a retry is safe.
+{%- endif %}
+
 ## Safety
 
 - Never read, print, or commit `.env` files, secrets, or tokens; production values come from the deployment environment.

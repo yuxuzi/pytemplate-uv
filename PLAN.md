@@ -71,7 +71,7 @@ findings on `RenderResult.agent_config`. The CLI prints each one as a warning on
 check` is the gate for the hub. `--dry-run` renders nothing, so it has nothing to scan. The
 bundled catalog is skipped, since E1 tests it.
 
-### E3 Review guidelines in AGENTS.md `[ ]`
+### E3 Review guidelines in AGENTS.md `[x]`
 
 Each profile's `AGENTS.md.jinja` gains a `## Review guidelines` section. It is the heading Codex
 code review looks for. Copilot code review reads AGENTS.md, and Claude Code reads it through
