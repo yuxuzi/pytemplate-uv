@@ -33,7 +33,7 @@ those rules where the built-in reviewers already read them.
 
 ## 3. Changes
 
-### E1 Agent-config scan in `pack check` `[ ]`
+### E1 Agent-config scan in `pack check` `[x]`
 
 A new module `pytemplate/agent_config.py`, standard library only: `json` and `tomllib`. It has
 one public function:
@@ -62,7 +62,7 @@ Messages say what to do: for example, "remove the hook; let the project's AGENTS
 agent which command to run". `pack check --json` already lists problems, so the output format is
 unchanged. The bundled templates must produce no findings for any component set (tested).
 
-### E2 Show agent-config findings at `create` with a pack `[ ]`
+### E2 Show agent-config findings at `create` with a pack `[x]`
 
 When `render()` (used by `create` and `create-from-config`) renders a template that does not come
 from the bundled catalog, it runs `scan_agent_config` on the staged project and returns the
@@ -100,7 +100,7 @@ Rules:
   does), and `REVIEW.md` (Claude Code reads CLAUDE.md, which imports AGENTS.md). Add them only
   if a user asks.
 
-### E4 Skill updates `[ ]`
+### E4 Skill updates `[x]`
 
 - `pytemplate-author`: a short "Agent files in a pack" section. Ship AGENTS.md (with review
   guidelines, like E3) and CLAUDE.md. Never ship hooks, command-running settings, folder-open
