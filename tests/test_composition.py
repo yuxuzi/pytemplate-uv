@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from pytemplate.agent_config import scan_agent_config
 from pytemplate.profiles import bundled_catalog
 from pytemplate.rendering import RenderRequest, render
 from pytemplate.resolution import Resolution, matches, resolve
@@ -167,3 +168,12 @@ def test_application_code_has_no_hard_coded_database_url(
     for path in (project / PACKAGE).rglob("*.py"):
         if path.name != "settings.py":
             assert "sqlite" not in path.read_text(encoding="utf-8"), path
+
+
+@pytest.mark.parametrize(("profile_id", "chosen"), SELECTIONS, ids=str)
+def test_bundled_projects_have_no_agent_config_findings(
+    profile_id: str, chosen: tuple[str, ...], tmp_path: Path
+) -> None:
+    project, _ = _render(tmp_path, profile_id, chosen)
+
+    assert scan_agent_config(project) == ()

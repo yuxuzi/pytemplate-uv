@@ -17,6 +17,7 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
+from pytemplate.agent_config import AgentConfigFinding, scan_agent_config
 from pytemplate.errors import RenderError, RequestError
 from pytemplate.packs import TemplateSource, open_catalog
 from pytemplate.profiles import Catalog, Component, Profile
@@ -122,6 +123,8 @@ class RenderResult:
     dry_run: bool
     source: TemplateSource
     manifest_path: Path | None = None
+    # Findings of the AI-tool configuration scan; only a non-bundled pack is scanned.
+    agent_config: tuple[AgentConfigFinding, ...] = ()
 
     @property
     def profile(self) -> Profile:
@@ -504,8 +507,12 @@ def render(request: RenderRequest) -> RenderResult:
 
         staging_root = Path(tempfile.mkdtemp(prefix=".pytemplate-", dir=project_path.parent))
         staged = staging_root / project_path.name
+        findings: tuple[AgentConfigFinding, ...] = ()
         try:
             manifest_path = _render_into(staged, request, resolution, source, root)
+            # A pack's agent files are reported, never blocked: the user chose the pack.
+            if not opened.is_bundled:
+                findings = scan_agent_config(staged)
             _publish(staged, project_path)
         except OSError as error:
             raise RenderError(f"Could not write generated project: {error}") from error
@@ -517,4 +524,5 @@ def render(request: RenderRequest) -> RenderResult:
         dry_run=False,
         source=source,
         manifest_path=project_path / manifest_path.name,
+        agent_config=findings,
     )

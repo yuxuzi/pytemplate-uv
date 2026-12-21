@@ -2,10 +2,12 @@
 
 ``check_pack`` runs the refusals pytemplate applies when it opens a pack (manifest, profiles,
 components, categories, keywords, Copier settings, symlinks, submodules), the lifecycle command
-rules, the license and agent-ready warnings, and a render of each profile with its default
-answers and of each optional component it accepts. Rendering uses Copier with ``unsafe=False``, so
-no pack code runs while rendering. Only ``--lifecycle`` runs code: it executes each rendered
-profile's lifecycle commands through ``runner``, which the pack author opted into.
+rules, the license and agent-ready warnings, and a render of each profile with its default answers
+and of each optional component it accepts. Each rendered project is also scanned for AI-tool
+configuration that runs commands or grants broad permissions (``pytemplate.agent_config``).
+Rendering uses Copier with ``unsafe=False``, so no pack code runs while rendering. Only
+``--lifecycle`` runs code: it executes each rendered profile's lifecycle commands through
+``runner``, which the pack author opted into.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from pytemplate.agent_config import scan_agent_config
 from pytemplate.errors import PackError
 from pytemplate.outdated import (
     lower_bound_major,
@@ -641,6 +644,19 @@ def _agent_ready(
     return ready
 
 
+def _agent_config_problems(project: Path, profile_id: str, problems: list[PackProblem]) -> None:
+    """Record each AI-tool configuration finding of a rendered project, with its profile."""
+    for finding in scan_agent_config(project):
+        add = _error if finding.severity == "error" else _warning
+        add(
+            problems,
+            finding.code,
+            finding.message,
+            profile=profile_id,
+            path=finding.path,
+        )
+
+
 def _render_hint(message: str) -> str:
     """Return what to do about a render failure the pack author can fix, or nothing."""
     if "is required" in message:
@@ -823,6 +839,7 @@ def _render_profile(
             continue
         project = result.project_path
         commands = result.resolution.lifecycle_commands
+        _agent_config_problems(project, profile.identifier, problems)
         if not components:
             agent_ready = _agent_ready(project, profile.identifier, commands, package, problems)
         if forbid:

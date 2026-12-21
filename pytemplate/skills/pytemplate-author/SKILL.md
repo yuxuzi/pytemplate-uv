@@ -106,6 +106,11 @@ says "Adapted from" the source.
   tests, CI, docs site, and helper scripts. Ask the user when unsure.
 - Generated projects should carry an `AGENTS.md` that lists the lifecycle commands, and a
   `CLAUDE.md` containing `@AGENTS.md`; `pack check` warns (`agent-ready`) when they are missing.
+- AI-tool files in generated projects are instructions only. Never ship hooks, `statusLine` or
+  other command settings, VS Code tasks that run on folder open, auto-approval, or broad
+  permissions such as `Bash(*)`: `pack check` refuses them (`agent-hook`, `agent-permission`),
+  because they run or allow commands as soon as the project is opened. Start any MCP server with
+  `uv run` (`agent-mcp-command` warns otherwise), and never put a literal secret in its `env`.
 
 **A Copier template** (a folder with `copier.yml`) is adapted in a copy. Copy the folder to
 `PACK_FOLDER`, move its project folder (its `_subdirectory`, often `project/` or `template/`) to

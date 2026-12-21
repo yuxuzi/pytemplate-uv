@@ -276,6 +276,11 @@ def _render_and_report(
         steps = after(result.project_path) if after and not result.dry_run else []
     except (*_REQUEST_ERRORS, RenderError) as error:
         _fail(error, as_json)
+    for finding in result.agent_config:
+        err_console.print(
+            f"[yellow]Warning:[/] {escape(finding.message)} ({escape(finding.code)}, "
+            f"{escape(finding.path)})"
+        )
     if as_json:
         _echo_json(
             {
@@ -284,6 +289,7 @@ def _render_and_report(
                 "project_path": str(result.project_path),
                 "manifest_path": str(result.manifest_path) if result.manifest_path else None,
                 "template": asdict(result.source),
+                "agent_config": [asdict(finding) for finding in result.agent_config],
                 **_resolution_dict(result.resolution),
             }
         )

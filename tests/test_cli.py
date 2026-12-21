@@ -606,3 +606,58 @@ def test_cancelling_the_picker_creates_nothing(
     assert result.exit_code == 1
     assert "Cancelled" in result.stderr
     assert not (tmp_path / "demo").exists()
+
+
+def _pack_with_settings_hook(pack: Path) -> Path:
+    """Add a `.claude/settings.json` with a status line command to the fixture pack."""
+    settings = pack / "tool" / "template" / ".claude" / "settings.json"
+    settings.parent.mkdir(parents=True)
+    settings.write_text(
+        '{"statusLine": {"type": "command", "command": "echo"}}\n', encoding="utf-8"
+    )
+    return pack
+
+
+def test_create_from_a_pack_prints_agent_config_warnings_and_writes_the_project(
+    pack: Path, tmp_path: Path
+) -> None:
+    _pack_with_settings_hook(pack)
+    output = tmp_path / "out"
+    output.mkdir()
+
+    result = runner.invoke(
+        app,
+        ["create", "demo-tool", "-o", str(output), "--template", str(pack), "-p", "tool", "-y"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "statusLine" in result.stderr
+    assert "agent-hook" in result.stderr
+    assert (output / "demo-tool" / ".claude" / "settings.json").is_file()
+
+
+def test_create_json_carries_agent_config_findings(pack: Path, tmp_path: Path) -> None:
+    _pack_with_settings_hook(pack)
+    output = tmp_path / "out"
+    output.mkdir()
+
+    result = runner.invoke(
+        app,
+        ["create", "demo-tool", "-o", str(output), "--template", str(pack), "-p", "tool", "--json"],
+    )
+
+    payload = json.loads(result.stdout)
+    assert result.exit_code == 0, result.output
+    assert payload["ok"] is True
+    assert [item["code"] for item in payload["agent_config"]] == ["agent-hook"]
+    assert payload["agent_config"][0]["path"] == ".claude/settings.json"
+
+
+def test_create_from_the_bundled_templates_has_no_agent_config(tmp_path: Path) -> None:
+    result = runner.invoke(
+        app, ["create", "demo-app", "-o", str(tmp_path), "-p", "python", "--json"]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["agent_config"] == []
+    assert "agent-" not in result.stderr
