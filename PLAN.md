@@ -1,4 +1,4 @@
-# PLAN.md — pytemplate-uv 3.9: agent safety and agent kits, adopted from ECC
+# PLAN.md — pytemplate-uv 3.8.2: agent safety and review rules, adopted from ECC
 
 This is the working plan for the next release. The 3.8 plan (skills to use, find, and make
 templates) is finished and released; its record is in the git history and the CHANGELOG.
@@ -116,7 +116,8 @@ Rules:
 - README: one line for the agent-config scan, and one for the review guidelines.
 - pytemplate-hub pull request: the `learn/packs` page lists the agent-config rules, and the
   `learn/guide` page mentions the review guidelines.
-- Version 3.9.0, and the tag, only on the maintainer's word.
+- Version 3.8.2, and the tag, only on the maintainer's word. The maintainer chose a patch
+  version to keep 3.9 for a larger release (2026-12-21).
 
 ## 4. Tests
 
@@ -155,4 +156,4 @@ brief that names the files.
 | A | E1 and E2, with their tests | — |
 | B | E3, with its tests | — (runs alongside A; whichever merges second runs the other's tests) |
 | C | E4 | A |
-| D | E5, the hub pull request, and 3.9.0 after the maintainer's word | A, B, C |
+| D | E5, the hub pull request, and 3.8.2 after the maintainer's word | A, B, C |

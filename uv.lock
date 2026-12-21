@@ -855,7 +855,7 @@ wheels = [
 
 [[package]]
 name = "pytemplate-uv"
-version = "3.8.1"
+version = "3.8.2"
 source = { editable = "." }
 dependencies = [
     { name = "copier" },
