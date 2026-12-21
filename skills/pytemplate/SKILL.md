@@ -135,6 +135,11 @@ For a pack listed on the hub, create directly from the `-h owner/pack@tag` that 
 uvx pytemplate-uv@latest create market-data-api -h owner/pack@tag -p <profile> -y --json
 ```
 
+With a template pack, `create` scans the new project's AI-tool configuration and prints any
+finding as a warning (in `--json`, the `agent_config` list). Show each one to the user before
+going on: a hook or broad permission runs or allows commands as soon as the project is opened in
+an AI tool. Do not open the project in one, or remove the file, until the user decides.
+
 Never run an interactive `create` yourself: without a terminal it exits 1 and asks for `-y`.
 If you use `create` instead of a request file, pass `-y` (and `--json` when you need to parse it).
 If the target already exists, stop and ask. Use `--force` only when the user explicitly wants the
