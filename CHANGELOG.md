@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+## [3.8.2] — 2026-12-21
+
+Released as a patch by the maintainer's choice, to keep 3.9 for a larger release. It adds
+compatible features (a JSON field and two `pytemplate.api` names), and `pack check` is stricter: a
+pack that ships hooks or broad AI-tool permissions now fails it.
+
 ### Added
 
 - `pytemplate pack check` scans each rendered project's AI-tool configuration (`.claude/`,
@@ -29,6 +35,8 @@ All notable changes to this project are documented here. The format follows
   and only for components a project chose. The review checklist ideas come from
   [ECC](https://github.com/affaan-m/ecc) (MIT). The profile versions are now `fastapi` 6,
   `python` 6, and `library` 2.
+- The `pytemplate-author` skill says which AI-tool files a pack must not ship, and the
+  `pytemplate` skill shows `create`'s agent-config warnings to the user before going on.
 
 ## [3.8.1] — 2026-12-04
 

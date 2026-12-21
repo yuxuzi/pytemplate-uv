@@ -79,7 +79,8 @@ Linux, macOS, or Windows.
   CLI), and `fastapi` (a layered REST API service).
 - **Components:** `database`, `worker`, `auth-api-key`, `auth-oidc`, `container`, `devcontainer`,
   `release`, and `mcp`. The generator checks combinations and adds what each one requires.
-- **For coding agents:** every project carries an `AGENTS.md`, and `uvx pytemplate-uv@latest skill
+- **For coding agents:** every project carries an `AGENTS.md` with review guidelines for its
+  components, which Codex, Copilot, and Claude Code reviewers read, and `uvx pytemplate-uv@latest skill
   install` installs three skills for Claude Code and other agents: `pytemplate` creates a project
   with your confirmation, `pytemplate-find` finds a pack on the hub, and `pytemplate-author` makes a
   pack from a project, a template, or scratch
@@ -107,7 +108,8 @@ uvx pytemplate-uv@latest create my-app -h yuxuzi/pytemplate-starters@v1.0.0 -p c
 
 For CI and offline use, and for writing your own pack, see
 [Template packs](https://yuxuzi.github.io/pytemplate-hub/learn/packs/). To check a pack before you
-publish it, run `uvx pytemplate-uv@latest pack check ./my-pack`.
+publish it, run `uvx pytemplate-uv@latest pack check ./my-pack`. It also refuses AI-tool settings that run
+commands or grant broad permissions when the project is opened, such as hooks or `Bash(*)`.
 
 ## Show what you built
 
