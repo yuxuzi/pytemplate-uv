@@ -49,6 +49,26 @@ Guidance for coding agents working in `{{ project_name }}`. `CLAUDE.md` imports 
 - Before reporting work as done, run the test, lint, format, and type-check commands above and report the real results.
 - Tests must not use the network or real credentials.
 
+## Review guidelines
+
+- Logic stays in `core.py`, and entry points stay thin.
+- Every behavior change has a test, including the failure path.
+- No network or real credentials in tests.
+- Dependencies change only through `uv add`, with a lower bound; never edit `uv.lock` by hand.
+- No secrets or `.env` contents in code, logs, or fixtures.
+- Public functions are typed and documented; no `Any` where the type is known.
+- Exceptions are specific, and none is swallowed silently.
+- No SQL or shell command built from strings; no `eval`, `pickle`, or untrusted `yaml.load`.
+{%- if 'cli' in components %}
+- Commands call `core` for their logic, and errors exit non-zero with a message on stderr.
+{%- endif %}
+{%- if 'mcp' in components %}
+- Tools stay read-only unless the caller is asked first; mark them with `read_only_hint`.
+- Tool arguments come from a model: type them, because the server validates them.
+- The MCP server never prints to stdout.
+- Every tool is tested through `server.call_tool`.
+{%- endif %}
+
 ## Safety
 
 - Never read, print, or commit `.env` files, tokens, or other secrets.
